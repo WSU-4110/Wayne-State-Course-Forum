@@ -1,4 +1,4 @@
-// backend/routes/post.js
+// backend/routes/posts.js
 const express = require('express');
 const router = express.Router();
 const db = require('../db'); // connects to backend/db.js
@@ -11,48 +11,46 @@ function parseCourseCode(courseCode) {
   return { subject: match[1].toUpperCase(), courseNumber: match[2] };
 }
 
-
-//GET /recent-courses
-router.get("/recent-courses", async(req, res) => {
+// GET /recent-courses
+router.get("/recent-courses", async (req, res) => {
   try {
     const query = `
-    SELECT 
-      recent.subject,
-      recent.course_number,
-      recent.course_name,
-      recent.title,
-      recent.content,
-      recent.created_at
-    FROM (
-      SELECT DISTINCT ON (p.course_id)
-        c.subject,
-        c.course_number,
-           c.course_name,
-           p.title,
-           p.content,
-           p.created_at,
-           p.post_id
-         FROM posts p
-         JOIN courses c ON p.course_id = c.course_id
-         ORDER BY p.course_id, p.created_at DESC, p.post_id DESC
-       ) AS recent
-       ORDER BY recent.created_at DESC, recent.post_id DESC
-       LIMIT 3
-     `;
-     
-     const result = await db.query(query);
-     res.status(200).json(result.rows);
-  }
-  catch(error) { 
-    console.error("Error fetching courses: ", error); 
+      SELECT 
+        recent.subject,
+        recent.course_number,
+        recent.course_name,
+        recent.title,
+        recent.content,
+        recent.created_at
+      FROM (
+        SELECT DISTINCT ON (p.course_id)
+          c.subject,
+          c.course_number,
+          c.course_name,
+          p.title,
+          p.content,
+          p.created_at,
+          p.post_id
+        FROM posts p
+        JOIN courses c ON p.course_id = c.course_id
+        ORDER BY p.course_id, p.created_at DESC, p.post_id DESC
+      ) AS recent
+      ORDER BY recent.created_at DESC, recent.post_id DESC
+      LIMIT 3
+    `;
+
+    const result = await db.query(query);
+    res.status(200).json(result.rows);
+  } catch (error) {
+    console.error("Error fetching courses: ", error);
     res.status(500).json({
       error: "Failed to retrieve recently active courses"
     });
   }
-})
+});
 
-// GET /posts?course=CSC+4110
-router.get("/posts", async (req, res) => {
+// 1. GET /posts?course=CSC+4110
+async function getPostsByCourse(req, res) {
   const courseCode = req.query.course;
   const parsed = parseCourseCode(courseCode);
 
@@ -83,30 +81,29 @@ router.get("/posts", async (req, res) => {
     console.error("Error fetching posts:", error);
     res.status(500).json({ error: "Internal server error." });
   }
-});
+}
 
-// POST /posts
-router.post("/posts", async (req, res) => {
+// 2. POST /posts
+async function createPost(req, res) {
   const { title, content, tag, courseCode } = req.body;
   const userId = req.session.userId;
   const parsed = parseCourseCode(courseCode);
 
-  // Only logged-in users can create posts
-if (!userId) {
-  return res.status(401).json({
-    error: "You must be logged in to create a post."
-  });
-}
+  if (!userId) {
+    return res.status(401).json({
+      error: "You must be logged in to create a post."
+    });
+  }
 
   if (!parsed) {
     return res.status(400).json({ error: "A valid course code is required." });
   }
 
   if (!title || !content || !tag) {
-  return res.status(400).json({
-    error: "Title, content, and tag are required."
-  });
-}
+    return res.status(400).json({
+      error: "Title, content, and tag are required."
+    });
+  }
 
   try {
     const courseLookup = await db.query(
@@ -132,10 +129,10 @@ if (!userId) {
     console.error("Error creating post:", error);
     res.status(500).json({ error: "Internal server error." });
   }
-});
+}
 
-// PATCH /posts/:id
-router.patch("/posts/:id", async (req, res) => {
+// 3. PATCH /posts/:id
+async function updatePost(req, res) {
   const postId = req.params.id;
   const { title, content, tag } = req.body;
   const userId = req.session.userId;
@@ -173,10 +170,10 @@ router.patch("/posts/:id", async (req, res) => {
     console.error("Error updating post:", error);
     res.status(500).json({ error: "Internal server error." });
   }
-});
+}
 
-// DELETE /posts/:id — Delete a post (and cascade-delete its comments)
-router.delete("/posts/:id", async (req, res) => {
+// 4. DELETE /posts/:id
+async function deletePost(req, res) {
   const postId = req.params.id;
   const userId = req.session.userId;
 
@@ -199,10 +196,10 @@ router.delete("/posts/:id", async (req, res) => {
     console.error("Error deleting post:", error);
     res.status(500).json({ error: "Internal server error." });
   }
-});
+}
 
-// GET /posts/:id/comments — Fetch all comments for a post
-router.get("/posts/:id/comments", async (req, res) => {
+// 5. GET /posts/:id/comments
+async function getPostComments(req, res) {
   const postId = req.params.id;
 
   try {
@@ -219,10 +216,10 @@ router.get("/posts/:id/comments", async (req, res) => {
     console.error("Error fetching comments:", error);
     res.status(500).json({ error: "Failed to load comments." });
   }
-});
+}
 
-// POST /posts/:id/comments — Create a new comment on a post
-router.post("/posts/:id/comments", async (req, res) => {
+// 6. POST /posts/:id/comments
+async function createComment(req, res) {
   const postId = req.params.id;
   const userId = req.session.userId;
   const { content } = req.body;
@@ -259,6 +256,20 @@ router.post("/posts/:id/comments", async (req, res) => {
     console.error("Error creating comment:", error);
     res.status(500).json({ error: "Internal server error." });
   }
-});
+}
+
+router.get("/posts", getPostsByCourse);
+router.post("/posts", createPost);
+router.patch("/posts/:id", updatePost);
+router.delete("/posts/:id", deletePost);
+router.get("/posts/:id/comments", getPostComments);
+router.post("/posts/:id/comments", createComment);
+
+router.getPostsByCourse = getPostsByCourse;
+router.createPost = createPost;
+router.updatePost = updatePost;
+router.deletePost = deletePost;
+router.getPostComments = getPostComments;
+router.createComment = createComment;
 
 module.exports = router;
