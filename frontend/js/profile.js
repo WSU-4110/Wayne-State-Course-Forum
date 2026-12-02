@@ -226,3 +226,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             "Unable to load student";
     }
 });
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        loadProfile,
+        displayBasicInfo,
+        displayPosts,
+        displayCourses,
+        displayEnrollments,
+        setupEnrollmentToggle,
+        checkProfileOwner
+    };
+}
