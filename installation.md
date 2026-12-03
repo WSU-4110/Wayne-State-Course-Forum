@@ -18,6 +18,7 @@ Note: the backend is on Render's free plan, so the first request after a while c
 - A web browser (Chrome, Firefox, Edge, or Safari)
 - A code editor. We use VS Code with the Live Server extension.
 - A [Brevo](https://www.brevo.com/) API key, used to send the email verification codes
+- A Wayne State email address (`@wayne.edu`) to sign up on the site
 
 ## 1. Get the code
 
@@ -41,7 +42,7 @@ Run these SQL files on your PostgreSQL database, in this order. On Neon you can 
 
 1. `database/schema.sql` creates the tables (users, courses, posts, comments, email verification codes).
 2. `database/email_verification.sql` adds the email verified column to users.
-3. `database/profile.sql` adds the profile columns (bio, privacy settings).
+3. `database/profile.sql` adds the profile columns (bio, privacy settings) and the `user_enrollments` table.
 
 ## 4. Create the `.env` file
 
@@ -81,6 +82,34 @@ The frontend is plain HTML, CSS, and JavaScript, so there is no build step.
 
 Note: right now the JavaScript files in `frontend/js/` call the live Render backend (`https://wayne-state-course-forum.onrender.com`). To test your local backend instead, change that address to `http://localhost:3000` in the file you are testing, and change it back before you commit.
 
+## 7. Run the unit tests (Jest)
+
+The team uses Jest. Each member's unit tests are on their own branch named `{name}_unittest`:
+
+| Member | Branch | Run from | Test files |
+|--------|--------|----------|------------|
+| Amarda | `Amarda_unittest` | `backend/` | `backend/tests/` |
+| Elyas | `Elyas_unittest` | `backend/` | `backend/tests/` |
+| Kayla | `kayla_unittest` | project root | `frontend/tests/` |
+| Ronald | `Ronald_unittest` | project root | `backend/__tests__/` |
+
+Switch to a branch, go to its "Run from" folder, then install and run:
+
+```bash
+git checkout Elyas_unittest
+cd backend
+npm install
+npx jest
+```
+
+To run only one test file and see every test name:
+
+```bash
+npx jest tests/getCourse.test.js --verbose
+```
+
+The tests replace the server and database with fake (mocked) versions, so you do not need the backend running or a `.env` file to run them.
+
 ## Deployment
 
 - Frontend: GitHub Pages serves the `main` branch automatically.
@@ -92,3 +121,6 @@ Note: right now the JavaScript files in `frontend/js/` call the live Render back
 - **"Cannot connect to database"**: check `DATABASE_URL` in `.env`, then run `node testDB.js`.
 - **Login does not stay logged in locally**: open the site from `http://localhost:5500` (Live Server), not by double clicking the HTML file.
 - **No verification email**: it can take a minute. Check your junk folder, or use the resend option.
+- **"Running scripts is disabled on this system" on Windows**: PowerShell is blocking `npm`. Use `npm.cmd` and `npx.cmd` instead (for example `npm.cmd install`, `npm.cmd test`).
+- **Sign up says the email is not allowed**: only `@wayne.edu` email addresses can sign up.
+- **The site is slow the first time**: the Render backend is waking up. Wait up to a minute and refresh.
