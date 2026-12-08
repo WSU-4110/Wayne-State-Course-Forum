@@ -1,55 +1,62 @@
-// backend/routes/post.js
+
 const express = require('express');
 const router = express.Router();
-const db = require('../db'); // connects to backend/db.js
+const db = require('../db');
 
 function parseCourseCode(courseCode) {
-  if (!courseCode) return null;
+  if (typeof courseCode !== "string") return null;
   const clean = courseCode.replace(/\s+/g, "");
   const match = clean.match(/^([A-Za-z]+)(\d+)$/);
   if (!match) return null;
-  return { subject: match[1].toUpperCase(), courseNumber: match[2] };
+
+  return {
+    subject: match[1].toUpperCase(),
+    courseNumber: match[2]
+  };
 }
 
 
-//GET /recent-courses
-router.get("/recent-courses", async(req, res) => {
+// GET /recent-courses
+router.get("/recent-courses", async (req, res) => {
   try {
     const query = `
-    SELECT 
-      recent.subject,
-      recent.course_number,
-      recent.course_name,
-      recent.title,
-      recent.content,
-      recent.created_at
-    FROM (
-      SELECT DISTINCT ON (p.course_id)
-        c.subject,
-        c.course_number,
-           c.course_name,
-           p.title,
-           p.content,
-           p.created_at,
-           p.post_id
-         FROM posts p
-         JOIN courses c ON p.course_id = c.course_id
-         ORDER BY p.course_id, p.created_at DESC, p.post_id DESC
-       ) AS recent
-       ORDER BY recent.created_at DESC, recent.post_id DESC
-       LIMIT 3
-     `;
-     
-     const result = await db.query(query);
-     res.status(200).json(result.rows);
-  }
-  catch(error) { 
-    console.error("Error fetching courses: ", error); 
+      SELECT
+        recent.subject,
+        recent.course_number,
+        recent.course_name,
+        recent.title,
+        recent.content,
+        recent.created_at
+      FROM (
+        SELECT DISTINCT ON (p.course_id)
+          c.subject,
+          c.course_number,
+          c.course_name,
+          p.title,
+          p.content,
+          p.created_at,
+          p.post_id
+        FROM posts p
+        JOIN courses c ON p.course_id = c.course_id
+        WHERE p.is_hidden = FALSE
+        ORDER BY p.course_id, p.created_at DESC, p.post_id DESC
+      ) AS recent
+      ORDER BY recent.created_at DESC, recent.post_id DESC
+      LIMIT 3
+    `;
+
+    const result = await db.query(query);
+    res.status(200).json(result.rows);
+
+  } catch (error) {
+    console.error("Error fetching courses:", error);
+
     res.status(500).json({
       error: "Failed to retrieve recently active courses"
     });
   }
-})
+});
+
 
 // GET /posts?course=CSC+4110
 router.get("/posts", async (req, res) => {
@@ -57,10 +64,13 @@ router.get("/posts", async (req, res) => {
   const parsed = parseCourseCode(courseCode);
 
   if (!parsed) {
-    return res.status(400).json({ error: "A valid course query parameter is required." });
+    return res.status(400).json({
+      error: "A valid course query parameter is required."
+    });
   }
 
   try {
+    // Sprint 3: Exclude hidden posts
     const query = `
       SELECT
         p.post_id,
@@ -74,16 +84,28 @@ router.get("/posts", async (req, res) => {
       FROM posts p
       JOIN courses c ON p.course_id = c.course_id
       JOIN users u ON p.user_id = u.user_id
-      WHERE c.subject = $1 AND c.course_number = $2
+      WHERE c.subject = $1
+        AND c.course_number = $2
+        AND p.is_hidden = FALSE
       ORDER BY p.created_at DESC;
     `;
-    const result = await db.query(query, [parsed.subject, parsed.courseNumber]);
+
+    const result = await db.query(query, [
+      parsed.subject,
+      parsed.courseNumber
+    ]);
+
     res.status(200).json(result.rows);
+
   } catch (error) {
     console.error("Error fetching posts:", error);
-    res.status(500).json({ error: "Internal server error." });
+
+    res.status(500).json({
+      error: "Internal server error."
+    });
   }
 });
+
 
 // POST /posts
 router.post("/posts", async (req, res) => {
@@ -92,21 +114,23 @@ router.post("/posts", async (req, res) => {
   const parsed = parseCourseCode(courseCode);
 
   // Only logged-in users can create posts
-if (!userId) {
-  return res.status(401).json({
-    error: "You must be logged in to create a post."
-  });
-}
+  if (!userId) {
+    return res.status(401).json({
+      error: "You must be logged in to create a post."
+    });
+  }
 
   if (!parsed) {
-    return res.status(400).json({ error: "A valid course code is required." });
+    return res.status(400).json({
+      error: "A valid course code is required."
+    });
   }
 
   if (!title || !content || !tag) {
-  return res.status(400).json({
-    error: "Title, content, and tag are required."
-  });
-}
+    return res.status(400).json({
+      error: "Title, content, and tag are required."
+    });
+  }
 
   try {
     const courseLookup = await db.query(
@@ -115,24 +139,39 @@ if (!userId) {
     );
 
     if (courseLookup.rows.length === 0) {
-      return res.status(404).json({ error: "Course not found." });
+      return res.status(404).json({
+        error: "Course not found."
+      });
     }
 
     const courseId = courseLookup.rows[0].course_id;
 
+    // New posts are visible by default
     const insertQuery = `
       INSERT INTO posts (title, content, tag, course_id, user_id)
       VALUES ($1, $2, $3, $4, $5)
       RETURNING *;
     `;
 
-    const result = await db.query(insertQuery, [title, content, tag, courseId, userId]);
+    const result = await db.query(insertQuery, [
+      title,
+      content,
+      tag,
+      courseId,
+      userId
+    ]);
+
     res.status(201).json(result.rows[0]);
+
   } catch (error) {
     console.error("Error creating post:", error);
-    res.status(500).json({ error: "Internal server error." });
+
+    res.status(500).json({
+      error: "Internal server error."
+    });
   }
 });
+
 
 // PATCH /posts/:id
 router.patch("/posts/:id", async (req, res) => {
@@ -141,18 +180,28 @@ router.patch("/posts/:id", async (req, res) => {
   const userId = req.session.userId;
 
   if (!userId) {
-    return res.status(401).json({ error: "You must be logged in to edit a post." });
+    return res.status(401).json({
+      error: "You must be logged in to edit a post."
+    });
   }
 
   if (!title?.trim() || !content?.trim() || !tag?.trim()) {
-    return res.status(400).json({ error: "Title, content, and tag are required." });
+    return res.status(400).json({
+      error: "Title, content, and tag are required."
+    });
   }
 
   try {
+    // Sprint 3: Prevent editing hidden posts
     const updateQuery = `
       UPDATE posts
-      SET title = $1, content = $2, tag = $3, updated_at = CURRENT_TIMESTAMP
-      WHERE post_id = $4 AND user_id = $5
+      SET title = $1,
+          content = $2,
+          tag = $3,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE post_id = $4
+        AND user_id = $5
+        AND is_hidden = FALSE
       RETURNING *;
     `;
 
@@ -165,83 +214,138 @@ router.patch("/posts/:id", async (req, res) => {
     ]);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Post not found or you do not have permission to edit it." });
+      return res.status(404).json({
+        error: "Post not found or you do not have permission to edit it."
+      });
     }
 
     res.status(200).json(result.rows[0]);
+
   } catch (error) {
     console.error("Error updating post:", error);
-    res.status(500).json({ error: "Internal server error." });
+
+    res.status(500).json({
+      error: "Internal server error."
+    });
   }
 });
 
-// DELETE /posts/:id — Delete a post (and cascade-delete its comments)
+
+// DELETE /posts/:id
 router.delete("/posts/:id", async (req, res) => {
   const postId = req.params.id;
   const userId = req.session.userId;
 
   if (!userId) {
-    return res.status(401).json({ error: "You must be logged in to delete a post." });
+    return res.status(401).json({
+      error: "You must be logged in to delete a post."
+    });
   }
 
   try {
+    // Sprint 3: Preserve hidden posts for moderation
     const result = await db.query(
-      "DELETE FROM posts WHERE post_id = $1 AND user_id = $2 RETURNING post_id",
+      `DELETE FROM posts
+       WHERE post_id = $1
+         AND user_id = $2
+         AND is_hidden = FALSE
+       RETURNING post_id`,
       [postId, userId]
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Post not found or you do not have permission to delete it." });
+      return res.status(404).json({
+        error: "Post not found or you do not have permission to delete it."
+      });
     }
 
-    res.status(200).json({ message: "Post deleted successfully", post_id: postId });
+    res.status(200).json({
+      message: "Post deleted successfully",
+      post_id: postId
+    });
+
   } catch (error) {
     console.error("Error deleting post:", error);
-    res.status(500).json({ error: "Internal server error." });
+
+    res.status(500).json({
+      error: "Internal server error."
+    });
   }
 });
 
-// GET /posts/:id/comments — Fetch all comments for a post
+
+// GET /posts/:id/comments
 router.get("/posts/:id/comments", async (req, res) => {
   const postId = req.params.id;
 
   try {
+    // Sprint 3: Exclude comments belonging to hidden posts
     const result = await db.query(
-      `SELECT c.comment_id, c.post_id, c.user_id, c.content, c.created_at, u.email AS author_email
+      `SELECT
+         c.comment_id,
+         c.post_id,
+         c.user_id,
+         c.content,
+         c.created_at,
+         u.email AS author_email
        FROM comments c
        JOIN users u ON c.user_id = u.user_id
+       JOIN posts p ON c.post_id = p.post_id
        WHERE c.post_id = $1
+         AND p.is_hidden = FALSE
        ORDER BY c.created_at ASC`,
       [postId]
     );
+
     res.status(200).json(result.rows);
+
   } catch (error) {
     console.error("Error fetching comments:", error);
-    res.status(500).json({ error: "Failed to load comments." });
+
+    res.status(500).json({
+      error: "Failed to load comments."
+    });
   }
 });
 
-// POST /posts/:id/comments — Create a new comment on a post
+
+// POST /posts/:id/comments
 router.post("/posts/:id/comments", async (req, res) => {
   const postId = req.params.id;
   const userId = req.session.userId;
   const { content } = req.body;
 
   if (!userId) {
-    return res.status(401).json({ error: "You must be logged in to comment." });
+    return res.status(401).json({
+      error: "You must be logged in to comment."
+    });
   }
 
-  if (!content || !content.trim()) {
-    return res.status(400).json({ error: "Comment cannot be empty." });
+  if (typeof content !== "string" || !content.trim()) {
+    return res.status(400).json({
+      error: "Comment cannot be empty."
+    });
   }
 
   try {
+    // Sprint 3: Only allow comments on visible posts
     const insertResult = await db.query(
       `INSERT INTO comments (post_id, user_id, content)
-       VALUES ($1, $2, $3)
-       RETURNING comment_id, post_id, user_id, content, created_at`,
+       SELECT p.post_id, $2, $3
+       FROM posts p
+       WHERE p.post_id = $1
+         AND p.is_hidden = FALSE
+       FOR UPDATE
+       RETURNING comment_id, post_id, user_id,
+                 content, created_at`,
       [postId, userId, content.trim()]
     );
+
+    if (insertResult.rows.length === 0) {
+      return res.status(404).json({
+        error: "Post not found or unavailable."
+      });
+    }
 
     const userResult = await db.query(
       "SELECT email FROM users WHERE user_id = $1",
@@ -252,12 +356,19 @@ router.post("/posts/:id/comments", async (req, res) => {
       ...insertResult.rows[0],
       author_email: userResult.rows[0]?.email || "Unknown"
     });
+
   } catch (error) {
     if (error.code === "23503") {
-      return res.status(404).json({ error: "Post not found." });
+      return res.status(404).json({
+        error: "Post not found."
+      });
     }
+
     console.error("Error creating comment:", error);
-    res.status(500).json({ error: "Internal server error." });
+
+    res.status(500).json({
+      error: "Internal server error."
+    });
   }
 });
 
