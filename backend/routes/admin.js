@@ -1,10 +1,10 @@
-
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const requireAdmin = require('../middleware/requireAdmin');
+const { moderatePost } = require('../services/aiModeration');
 
-// Sprint 3: Protect all administrator routes
+// Protect all administrator routes
 router.use(requireAdmin);
 
 // Validate PostgreSQL integer IDs
@@ -13,6 +13,7 @@ function validId(id) {
         Number(id) > 0 &&
         Number(id) <= 2147483647;
 }
+
 
 /*-------------------- GET ALL REPORTS --------------------*/
 
@@ -28,6 +29,12 @@ router.get('/reports', async (req, res) => {
                 r.created_at,
                 r.reviewed_by,
                 r.reviewed_at,
+                r.ai_status,
+                r.ai_flagged,
+                r.ai_categories,
+                r.ai_category_scores,
+                r.ai_model,
+                r.ai_analyzed_at,
                 p.title,
                 p.content,
                 p.is_hidden,
@@ -53,6 +60,115 @@ router.get('/reports', async (req, res) => {
 
         return res.status(500).json({
             message: "Unable to retrieve reports."
+        });
+    }
+});
+
+
+/*-------------------- AI MODERATION --------------------*/
+
+router.post('/reports/:reportId/moderate', async (req, res) => {
+    const reportId = req.params.reportId;
+
+    if (!validId(reportId)) {
+        return res.status(400).json({
+            message: "Invalid report ID."
+        });
+    }
+
+    try {
+        // Retrieve the reported post.
+        const result = await db.query(`
+            SELECT
+                r.report_id,
+                p.title,
+                p.content
+            FROM reports r
+            JOIN posts p
+                ON r.post_id = p.post_id
+            WHERE r.report_id = $1
+        `, [reportId]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                message: "Report not found."
+            });
+        }
+
+        const post = result.rows[0];
+
+        let moderation;
+
+        try {
+            // Analyze the post using the AI moderation service.
+            moderation = await moderatePost(
+                post.title,
+                post.content
+            );
+
+        } catch (error) {
+            console.error("AI moderation error:", error.message);
+
+            // Record the failure without changing the report status.
+            await db.query(`
+                UPDATE reports
+                SET ai_status = 'failed',
+                    ai_flagged = NULL,
+                    ai_categories = NULL,
+                    ai_category_scores = NULL,
+                    ai_model = NULL,
+                    ai_analyzed_at = NULL
+                WHERE report_id = $1
+            `, [reportId]);
+
+            return res.status(502).json({
+                message: "AI moderation failed. Please try again.",
+                ai_status: "failed"
+            });
+        }
+
+        // Save the results only if the post content is unchanged.
+        const updated = await db.query(`
+            UPDATE reports r
+            SET ai_status = 'completed',
+                ai_flagged = $1,
+                ai_categories = $2::jsonb,
+                ai_category_scores = $3::jsonb,
+                ai_model = $4,
+                ai_analyzed_at = $5
+            FROM posts p
+            WHERE r.report_id = $6
+                AND r.post_id = p.post_id
+                AND p.title = $7
+                AND p.content = $8
+            RETURNING r.*
+        `, [
+            moderation.flagged,
+            JSON.stringify(moderation.categories),
+            JSON.stringify(moderation.category_scores),
+            moderation.model,
+            moderation.analyzed_at,
+            reportId,
+            post.title,
+            post.content
+        ]);
+
+        if (updated.rows.length === 0) {
+            return res.status(409).json({
+                message: "The reported post changed or was removed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
+            message: "AI moderation completed successfully.",
+            report: updated.rows[0]
+        });
+
+    } catch (error) {
+        console.error("Error processing AI moderation:", error);
+
+        return res.status(500).json({
+            message: "Unable to process AI moderation."
         });
     }
 });
