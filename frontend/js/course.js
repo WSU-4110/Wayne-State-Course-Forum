@@ -82,6 +82,7 @@ async function loadPosts() {
                                 <button type="button" class="toggle-comments-btn">Comments</button>
                                 ${isAuthor ? `<button type="button" class="edit-btn">Edit</button>` : ""}
                                 ${isAuthor ? `<button type="button" class="delete-btn">Delete</button>` : ""}
+                                ${currentUserId && !isAuthor ? `<button type="button" class="report-btn">Report</button>` : ""}
                             </div>
                         </div>
 
@@ -213,6 +214,32 @@ list.addEventListener("click", async (e) => {
                 await loadComments(postId, commentListEl);
             }
         }
+
+        // toggle report button
+        if (e.target.classList.contains("report-btn")) {
+            const reason = prompt("Why are you reporting this post?");
+            if (!reason || !reason.trim()) return;
+
+            try {
+                const res = await fetch(`${API_BASE}/posts/${postId}/report`, {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ reason: reason.trim() })
+                });
+
+                const data = await res.json();
+                if (res.ok) {
+                    alert("Post reported successfully.");
+                } else {
+                    alert("Error: " + (data.error || "Could not report post"));
+                }
+            } catch (err) {
+                console.error("Report failed:", err);
+                alert("Failed to submit report.");
+            }
+        }
+
     });
 
 //handle comment submission

@@ -372,4 +372,58 @@ router.post("/posts/:id/comments", async (req, res) => {
   }
 });
 
+// POST /posts/:id/report
+router.post("/posts/:id/report", async (req, res) => {
+  const postId = req.params.id;
+  const userId = req.session.userId;
+  const { reason } = req.body;
+
+  if (!userId) {
+    return res.status(401).json({
+      error: "You must be logged in to report a post."
+    });
+  }
+
+  if (typeof reason !== "string" || !reason.trim()) {
+    return res.status(400).json({
+      error: "Report reason is required."
+    });
+  }
+
+  try {
+    const insertResult = await db.query(
+      `INSERT INTO reports (post_id, reported_by, reason)
+       SELECT p.post_id, $2, $3
+       FROM posts p
+       WHERE p.post_id = $1
+         AND p.is_hidden = FALSE
+       RETURNING report_id, post_id, reported_by, reason, status, created_at`,
+      [postId, userId, reason.trim()]
+    );
+
+    if (insertResult.rows.length === 0) {
+      return res.status(404).json({
+        error: "Post not found or unavailable."
+      });
+    }
+
+    res.status(201).json({
+      message: "Post reported successfully.",
+      report: insertResult.rows[0]
+    });
+  } catch (error) {
+    if (error.code === "23503") {
+      return res.status(404).json({
+        error: "Post not found."
+      });
+    }
+
+    console.error("Error reporting post:", error);
+
+    res.status(500).json({
+      error: "Internal server error."
+    });
+  }
+});
+
 module.exports = router;
