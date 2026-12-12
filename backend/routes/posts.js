@@ -177,7 +177,7 @@ router.post("/posts", async (req, res) => {
 // PATCH /posts/:id
 router.patch("/posts/:id", async (req, res) => {
   const postId = req.params.id;
-  const { title, content, tag } = req.body;
+  const { title, content, tag } = req.body || {};
   const userId = req.session.userId;
 
   if (!userId) {
@@ -186,15 +186,61 @@ router.patch("/posts/:id", async (req, res) => {
     });
   }
 
-  if (!title?.trim() || !content?.trim() || !tag?.trim()) {
+  if (!/^\d+$/.test(postId) ||
+      Number(postId) <= 0 ||
+      Number(postId) > 2147483647) {
+    return res.status(400).json({
+      error: "Invalid post ID."
+    });
+  }
+
+  if (
+    typeof title !== "string" ||
+    typeof content !== "string" ||
+    typeof tag !== "string" ||
+    !title.trim() ||
+    !content.trim() ||
+    !tag.trim()
+  ) {
     return res.status(400).json({
       error: "Title, content, and tag are required."
     });
   }
 
+  let client;
+
   try {
-    // Sprint 3: Prevent editing hidden posts
-    const updateQuery = `
+    client = await db.connect();
+
+    await client.query("BEGIN");
+
+    // Retrieve and lock the existing visible post.
+    const existingPost = await client.query(`
+      SELECT post_id, title, content
+      FROM posts
+      WHERE post_id = $1
+        AND user_id = $2
+        AND is_hidden = FALSE
+      FOR UPDATE
+    `, [postId, userId]);
+
+    if (existingPost.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(404).json({
+        error: "Post not found or you do not have permission to edit it."
+      });
+    }
+
+    const oldPost = existingPost.rows[0];
+
+    // Check whether the analyzed content has changed.
+    const contentChanged =
+      oldPost.title !== title.trim() ||
+      oldPost.content !== content.trim();
+
+    // Update the post.
+    const result = await client.query(`
       UPDATE posts
       SET title = $1,
           content = $2,
@@ -203,10 +249,8 @@ router.patch("/posts/:id", async (req, res) => {
       WHERE post_id = $4
         AND user_id = $5
         AND is_hidden = FALSE
-      RETURNING *;
-    `;
-
-    const result = await db.query(updateQuery, [
+      RETURNING *
+    `, [
       title.trim(),
       content.trim(),
       tag.trim(),
@@ -214,20 +258,41 @@ router.patch("/posts/:id", async (req, res) => {
       userId
     ]);
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        error: "Post not found or you do not have permission to edit it."
-      });
+    // Reset outdated AI moderation results.
+    if (contentChanged) {
+      await client.query(`
+        UPDATE reports
+        SET ai_status = 'pending',
+            ai_flagged = NULL,
+            ai_categories = NULL,
+            ai_category_scores = NULL,
+            ai_model = NULL,
+            ai_analyzed_at = NULL
+        WHERE post_id = $1
+      `, [postId]);
     }
 
-    res.status(200).json(result.rows[0]);
+    await client.query("COMMIT");
+
+    return res.status(200).json(result.rows[0]);
 
   } catch (error) {
+
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
     console.error("Error updating post:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: "Internal server error."
     });
+
+  } finally {
+
+    if (client) {
+      client.release();
+    }
   }
 });
 
