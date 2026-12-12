@@ -1,5 +1,9 @@
 BEGIN;
 
+-- Track changes to post content.
+ALTER TABLE posts
+    ADD COLUMN content_version INTEGER NOT NULL DEFAULT 1;
+
 -- Add AI moderation fields to the reports table.
 ALTER TABLE reports
     ADD COLUMN ai_status VARCHAR(20) NOT NULL DEFAULT 'pending',
@@ -7,7 +11,8 @@ ALTER TABLE reports
     ADD COLUMN ai_categories JSONB,
     ADD COLUMN ai_category_scores JSONB,
     ADD COLUMN ai_model VARCHAR(100),
-    ADD COLUMN ai_analyzed_at TIMESTAMPTZ;
+    ADD COLUMN ai_analyzed_at TIMESTAMPTZ,
+    ADD COLUMN ai_content_version INTEGER;
 
 -- Restrict AI moderation status values.
 ALTER TABLE reports
