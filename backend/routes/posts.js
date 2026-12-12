@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { moderatePost } = require('../services/aiModeration');
 
 function parseCourseCode(courseCode) {
   if (typeof courseCode !== "string") return null;
@@ -370,6 +371,181 @@ router.post("/posts/:id/comments", async (req, res) => {
       error: "Internal server error."
     });
   }
+});
+
+/*-------------------- REPORT POST --------------------*/
+
+// POST /posts/:id/report
+router.post("/posts/:id/report", async (req, res) => {
+    const postId = req.params.id;
+    const userId = req.session.userId;
+    const { reason } = req.body || {};
+
+    // Only logged-in users can report posts.
+    if (!userId) {
+        return res.status(401).json({
+            error: "You must be logged in to report a post."
+        });
+    }
+
+    // Validate the post ID.
+    if (!/^\d+$/.test(postId) ||
+        Number(postId) <= 0 ||
+        Number(postId) > 2147483647) {
+        return res.status(400).json({
+            error: "Invalid post ID."
+        });
+    }
+
+    // Validate the report reason.
+    if (typeof reason !== "string" ||
+        !reason.trim() ||
+        reason.trim().length > 1000) {
+        return res.status(400).json({
+            error: "A report reason of 1 to 1000 characters is required."
+        });
+    }
+
+    let client;
+    let post;
+    let report;
+
+    try {
+        client = await db.connect();
+        await client.query("BEGIN");
+
+        // Retrieve and lock the visible post.
+        const postResult = await client.query(`
+            SELECT post_id, title, content
+            FROM posts
+            WHERE post_id = $1
+                AND is_hidden = FALSE
+            FOR UPDATE
+        `, [postId]);
+
+        if (postResult.rows.length === 0) {
+            await client.query("ROLLBACK");
+
+            return res.status(404).json({
+                error: "Post not found or unavailable."
+            });
+        }
+
+        post = postResult.rows[0];
+
+        // Prevent duplicate pending reports.
+        const existingReport = await client.query(`
+            SELECT report_id
+            FROM reports
+            WHERE post_id = $1
+                AND reported_by = $2
+                AND status = 'pending'
+        `, [postId, userId]);
+
+        if (existingReport.rows.length > 0) {
+            await client.query("ROLLBACK");
+
+            return res.status(409).json({
+                error: "You have already reported this post."
+            });
+        }
+
+        // Save the report before performing AI analysis.
+        const reportResult = await client.query(`
+            INSERT INTO reports (
+                post_id,
+                reported_by,
+                reason,
+                status,
+                ai_status
+            )
+            VALUES ($1, $2, $3, 'pending', 'pending')
+            RETURNING report_id, status
+        `, [
+            postId,
+            userId,
+            reason.trim()
+        ]);
+
+        report = reportResult.rows[0];
+
+        await client.query("COMMIT");
+
+    } catch (error) {
+        if (client) {
+            await client.query("ROLLBACK").catch(() => {});
+        }
+
+        console.error("Error submitting report:", error);
+
+        return res.status(500).json({
+            error: "Unable to submit report."
+        });
+
+    } finally {
+        if (client) {
+            client.release();
+        }
+    }
+
+    // Perform AI moderation after saving the report.
+    try {
+        const moderation = await moderatePost(
+            post.title,
+            post.content
+        );
+
+        // Save AI results if the post has not changed.
+        await db.query(`
+            UPDATE reports r
+            SET ai_status = 'completed',
+                ai_flagged = $1,
+                ai_categories = $2::jsonb,
+                ai_category_scores = $3::jsonb,
+                ai_model = $4,
+                ai_analyzed_at = $5
+            FROM posts p
+            WHERE r.report_id = $6
+                AND r.post_id = p.post_id
+                AND p.title = $7
+                AND p.content = $8
+                AND r.ai_status = 'pending'
+        `, [
+            moderation.flagged,
+            JSON.stringify(moderation.categories),
+            JSON.stringify(moderation.category_scores),
+            moderation.model,
+            moderation.analyzed_at,
+            report.report_id,
+            post.title,
+            post.content
+        ]);
+
+    } catch (error) {
+        console.error("AI moderation failed:", error.message);
+
+        // Preserve the report if AI analysis fails.
+        try {
+            await db.query(`
+                UPDATE reports
+                SET ai_status = 'failed'
+                WHERE report_id = $1
+                    AND ai_status = 'pending'
+            `, [report.report_id]);
+
+        } catch (dbError) {
+            console.error(
+                "Unable to update AI status:",
+                dbError.message
+            );
+        }
+    }
+
+    return res.status(201).json({
+        message: "Post reported successfully.",
+        report_id: report.report_id,
+        status: report.status
+    });
 });
 
 module.exports = router;
