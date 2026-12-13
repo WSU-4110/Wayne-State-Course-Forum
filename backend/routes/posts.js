@@ -247,9 +247,7 @@ router.patch("/posts/:id", async (req, res) => {
           tag = $3,
           content_version = content_version +
             CASE
-              WHEN title IS DISTINCT FROM $1
-                OR content IS DISTINCT FROM $2
-              THEN 1
+              WHEN $6::boolean THEN 1
               ELSE 0
             END,
           updated_at = CURRENT_TIMESTAMP
@@ -262,7 +260,8 @@ router.patch("/posts/:id", async (req, res) => {
       content.trim(),
       tag.trim(),
       postId,
-      userId
+      userId,
+      contentChanged
     ]);
 
     // Reset outdated AI moderation results.
