@@ -4,6 +4,7 @@ const router = express.Router();
 const pool = require('../db');
 const bcrypt = require('bcrypt'); // for password hashes
 const crypto = require('crypto'); // for verification
+const validateMajor = require("../validateMajor");
 
 async function sendVerificationEmail(email, code) {
     const response = await fetch(
@@ -88,6 +89,25 @@ router.post('/signup', async (req, res) => {
         });
     }
 
+    // Check if major exists in WSU academic programs
+    let matchedMajor;
+
+    try {
+        matchedMajor = await validateMajor(major);
+    } catch (error) {
+        console.error("Major validation failed:", error.message);
+
+        return res.status(503).json({
+            message: "Unable to verify WSU majors. Please try again."
+        });
+    }
+
+    if (!matchedMajor) {
+        return res.status(400).json({
+            message: "Please enter a valid Wayne State University major."
+        });
+    }
+
     // check if the email already exists in database
     try {
         const existingUser = await pool.query(
@@ -130,7 +150,7 @@ router.post('/signup', async (req, res) => {
                 email.toLowerCase(),
                 passwordHash,
                 year,
-                major.trim()
+                matchedMajor
             ]
         );
 
