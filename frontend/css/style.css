@@ -1211,3 +1211,60 @@ footer {
 .course-top-grid:has(#course-info[hidden]) {
   display: none;
 }
+
+/*-------------------- COURSE RATING --------------------*/
+
+#course-rating {
+    margin: 15px 0;
+    padding: 15px 0;
+    border-top: 1px solid #ddd;
+    border-bottom: 1px solid #ddd;
+}
+
+#course-rating h3 {
+    font-size: 16px;
+    margin-bottom: 8px;
+}
+
+#average-rating {
+    font-size: 22px;
+    font-weight: bold;
+    margin-bottom: 12px;
+}
+
+#rating-stars {
+    display: flex;
+    gap: 5px;
+}
+
+#rating-stars button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #ccc;
+    font-size: 32px;
+    padding: 4px;
+    cursor: pointer;
+    transition: color 0.2s;
+}
+
+#rating-stars button.selected,
+#rating-stars button:hover {
+    color: #ffb400;
+    background: transparent;
+}
+
+#rating-stars button:disabled {
+    cursor: wait;
+}
+
+#user-rating {
+    font-size: 14px;
+    margin-top: 5px;
+    color: #666;
+}
+
+#rating-message {
+    font-size: 14px;
+    color: #075a42;
+}

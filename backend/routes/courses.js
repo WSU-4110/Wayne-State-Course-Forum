@@ -104,4 +104,100 @@ router.get("/:code", async (req, res) => {
         res.status(500).json({ error: "Failed to fetch course details" });
     }
 });
+
+//retrieves rating 
+router.get("/:code/rating", async (req, res) => {
+    const [subject, courseNumber] =
+        req.params.code.trim().toUpperCase().split(/\s+/);
+
+    const userId = req.session?.userId || null;
+
+    try {
+        const result = await db.query(`
+            SELECT
+                ROUND(AVG(r.rating), 1)::float AS average_rating,
+                COUNT(r.rating)::int AS rating_count,
+                MAX(r.rating) FILTER (
+                    WHERE r.user_id = $3
+                ) AS user_rating
+            FROM courses c
+            LEFT JOIN course_ratings r
+                ON c.course_id = r.course_id
+            WHERE c.subject = $1
+                AND c.course_number = $2
+            GROUP BY c.course_id
+        `, [subject, courseNumber, userId]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Course not found"
+            });
+        }
+
+        res.set("Cache-Control", "no-store");
+        res.json(result.rows[0]);
+
+    } catch (error) {
+        console.error("Failed to retrieve ratings:", error);
+
+        res.status(500).json({
+            error: "Failed to retrieve ratings"
+        });
+    }
+});
+
+//stores rating whether new or updating.
+router.put("/:code/rating", async (req, res) => {
+    const userId = req.session?.userId;
+    const { rating } = req.body;
+
+    if (!userId) {
+        return res.status(401).json({
+            error: "You must be logged in to rate a course"
+        });
+    }
+
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return res.status(400).json({
+            error: "Rating must be between 1 and 5"
+        });
+    }
+
+    const [subject, courseNumber] =
+        req.params.code.trim().toUpperCase().split(/\s+/);
+
+    try {
+        const result = await db.query(`
+            INSERT INTO course_ratings
+                (user_id, course_id, rating)
+            SELECT $1, course_id, $2
+            FROM courses
+            WHERE subject = $3
+                AND course_number = $4
+            ON CONFLICT (user_id, course_id)
+            DO UPDATE SET
+                rating = EXCLUDED.rating,
+                updated_at = CURRENT_TIMESTAMP
+            RETURNING rating
+        `, [userId, rating, subject, courseNumber]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Course not found"
+            });
+        }
+
+        res.json({
+            message: "Rating saved successfully"
+        });
+
+    } catch (error) {
+        console.error("Failed to save rating:", error);
+
+        res.status(500).json({
+            error: "Failed to save rating"
+        });
+    }
+});
+
 module.exports = router;
