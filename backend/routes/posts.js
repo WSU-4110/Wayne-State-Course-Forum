@@ -72,7 +72,7 @@ router.get("/recent-courses", async (req, res) => {
 async function getPostsByCourse(req, res) {
   const courseCode = req.query.course;
   const parsed = parseCourseCode(courseCode);
-  const userId = req.session?.userId || null;
+  const userId = req.session.userId || null;
 
   if (!parsed) {
     return res.status(400).json({
@@ -117,6 +117,15 @@ async function getPostsByCourse(req, res) {
         p.updated_at,
         u.email AS author_email,
         FALSE AS has_reported
+        CASE
+          WHEN $3::int IS NULL THEN FALSE
+          ELSE EXISTS (
+            SELECT 1 FROM reports r
+            WHERE r.post_id = p.post_id
+              AND r.reported_by = $3
+              AND r.status = 'pending'
+          )
+        END AS has_reported
       FROM posts p
       JOIN courses c ON p.course_id = c.course_id
       JOIN users u ON p.user_id = u.user_id
@@ -126,11 +135,11 @@ async function getPostsByCourse(req, res) {
       ORDER BY p.created_at DESC;
     `;
 
-    const params = userId
-      ? [parsed.subject, parsed.courseNumber, userId]
-      : [parsed.subject, parsed.courseNumber];
-
-    const result = await db.query(query, params);
+    const result = await db.query(query, [
+      parsed.subject,
+      parsed.courseNumber,
+      userId
+    ]);
 
     res.status(200).json(result.rows);
 
@@ -597,7 +606,7 @@ async function saveModerationResult(post, reportId, moderation) {
 // POST /posts/:id/report
 router.post("/posts/:id/report", async (req, res) => {
   const postId = req.params.id;
-  const userId = req.session?.userId;
+  const userId = req.session.userId;
   const { reason, customReason } = req.body || {};
 
   // Only logged-in users can report posts.
@@ -616,7 +625,7 @@ router.post("/posts/:id/report", async (req, res) => {
     });
   }
 
-  // Validate preset reason or "Other" explanation
+  // Validate preset reason or "Other" explanation 
   if (!reason || !ALLOWED_REPORT_REASONS.includes(reason)) {
     return res.status(400).json({
       error: "Please select a valid report reason."
@@ -673,7 +682,7 @@ router.post("/posts/:id/report", async (req, res) => {
       });
     }
 
-    // Prevent duplicate pending reports
+    // Prevent duplicate pending reports 
     const existingReport = await client.query(`
       SELECT report_id
       FROM reports
@@ -708,7 +717,7 @@ router.post("/posts/:id/report", async (req, res) => {
 
     report = reportResult.rows[0];
 
-    // Auto-hide post once pending reports reach threshold
+    // Auto-hide post once pending reports reach threshold 
     const countResult = await client.query(`
       SELECT COUNT(DISTINCT reported_by)::int AS pending_count
       FROM reports
