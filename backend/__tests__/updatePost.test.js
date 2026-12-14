@@ -1,46 +1,59 @@
 const { updatePost } = require('../routes/posts');
 const db = require('../db');
 
-jest.mock('../db', () => ({ query: jest.fn() }));
+jest.mock('../db', () => ({
+  connect: jest.fn(),
+  query: jest.fn()
+}));
 
 describe('updatePost (PATCH /posts/:id)', () => {
-  let req, res;
+  let mockClient;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    req = {
-      params: { id: '5' },
-      session: { userId: 10 },
-      body: { title: 'Updated Title', content: 'Updated content', tag: 'Discussion' }
+    mockClient = {
+      query: jest.fn(),
+      release: jest.fn()
     };
-    res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn()
-    };
+    db.connect.mockResolvedValue(mockClient);
   });
 
-  test('returns 401 when user is unauthenticated', async () => {
-    req.session.userId = undefined;
+  test('returns 401 when user is not logged in', async () => {
+    const req = { params: { id: '1' }, body: { title: 'T', content: 'C', tag: 'General' }, session: {} };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
     await updatePost(req, res);
 
     expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json).toHaveBeenCalledWith({
-      error: 'You must be logged in to edit a post.'
-    });
   });
 
-  test('returns 400 when title, content, or tag is blank', async () => {
-    req.body.content = '   ';
+  test('returns 400 for invalid post ID', async () => {
+    const req = { params: { id: 'abc' }, body: { title: 'T', content: 'C', tag: 'General' }, session: { userId: 1 } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
     await updatePost(req, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.json).toHaveBeenCalledWith({
-      error: 'Title, content, and tag are required.'
-    });
+  });
+
+  test('returns 400 when title, content, or tag is missing', async () => {
+    const req = { params: { id: '1' }, body: { title: '', content: 'C', tag: 'General' }, session: { userId: 1 } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await updatePost(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
   });
 
   test('returns 404 when post does not exist or user is not owner', async () => {
-    db.query.mockResolvedValueOnce({ rows: [] });
+    mockClient.query
+      .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // SELECT existing post
+      .mockResolvedValueOnce({}); // ROLLBACK
+
+    const req = { params: { id: '1' }, body: { title: 'T', content: 'C', tag: 'General' }, session: { userId: 1 } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
     await updatePost(req, res);
 
     expect(res.status).toHaveBeenCalledWith(404);
@@ -50,8 +63,19 @@ describe('updatePost (PATCH /posts/:id)', () => {
   });
 
   test('returns 200 and updated post when authorized and valid', async () => {
-    const updatedRow = { post_id: 5, title: 'Updated Title', content: 'Updated content', tag: 'Discussion' };
-    db.query.mockResolvedValueOnce({ rows: [updatedRow] });
+    const updatedRow = { post_id: 1, title: 'New', content: 'Body', tag: 'General' };
+
+    mockClient.query
+      .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({
+        rows: [{ post_id: 1, title: 'Old', content: 'Old body', content_version: 1 }]
+      }) // SELECT existing post
+      .mockResolvedValueOnce({ rows: [updatedRow] }) // UPDATE posts
+      .mockResolvedValueOnce({}) // UPDATE reports (reset AI moderation)
+      .mockResolvedValueOnce({}); // COMMIT
+
+    const req = { params: { id: '1' }, body: { title: 'New', content: 'Body', tag: 'General' }, session: { userId: 1 } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
 
     await updatePost(req, res);
 

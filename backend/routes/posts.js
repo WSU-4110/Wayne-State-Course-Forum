@@ -3,6 +3,16 @@ const router = express.Router();
 const db = require('../db');
 const { moderatePost } = require('../services/aiModeration');
 
+const ALLOWED_REPORT_REASONS = [
+  "Spam or misleading",
+  "Harassment or hate speech",
+  "Academic dishonesty",
+  "Off-topic or irrelevant",
+  "Other"
+];
+
+const REPORT_HIDE_THRESHOLD = 3;
+
 function parseCourseCode(courseCode) {
   if (typeof courseCode !== "string") return null;
   const clean = courseCode.replace(/\s+/g, "");
@@ -15,8 +25,9 @@ function parseCourseCode(courseCode) {
   };
 }
 
-//  GET /recent-courses
-router.get("/recent-courses", async  (req, res) => {
+
+// GET /recent-courses
+router.get("/recent-courses", async (req, res) => {
   try {
     const query = `
       SELECT
@@ -55,12 +66,13 @@ router.get("/recent-courses", async  (req, res) => {
     });
   }
 });
-;
+
 
 // 1. GET /posts?course=CSC+4110
 async function getPostsByCourse(req, res) {
   const courseCode = req.query.course;
   const parsed = parseCourseCode(courseCode);
+  const userId = req.session?.userId || null;
 
   if (!parsed) {
     return res.status(400).json({
@@ -69,8 +81,8 @@ async function getPostsByCourse(req, res) {
   }
 
   try {
-    // Exclude hidden posts.
-    const query = `
+    const query = userId
+      ? `
       SELECT
         p.post_id,
         p.user_id,
@@ -79,7 +91,32 @@ async function getPostsByCourse(req, res) {
         p.tag,
         p.created_at,
         p.updated_at,
-        u.email AS author_email
+        u.email AS author_email,
+        EXISTS (
+          SELECT 1 FROM reports r
+          WHERE r.post_id = p.post_id
+            AND r.reported_by = $3
+            AND r.status = 'pending'
+        ) AS has_reported
+      FROM posts p
+      JOIN courses c ON p.course_id = c.course_id
+      JOIN users u ON p.user_id = u.user_id
+      WHERE c.subject = $1
+        AND c.course_number = $2
+        AND p.is_hidden = FALSE
+      ORDER BY p.created_at DESC;
+    `
+      : `
+      SELECT
+        p.post_id,
+        p.user_id,
+        p.title,
+        p.content,
+        p.tag,
+        p.created_at,
+        p.updated_at,
+        u.email AS author_email,
+        FALSE AS has_reported
       FROM posts p
       JOIN courses c ON p.course_id = c.course_id
       JOIN users u ON p.user_id = u.user_id
@@ -89,10 +126,11 @@ async function getPostsByCourse(req, res) {
       ORDER BY p.created_at DESC;
     `;
 
-    const result = await db.query(query, [
-      parsed.subject,
-      parsed.courseNumber
-    ]);
+    const params = userId
+      ? [parsed.subject, parsed.courseNumber, userId]
+      : [parsed.subject, parsed.courseNumber];
+
+    const result = await db.query(query, params);
 
     res.status(200).json(result.rows);
 
@@ -105,11 +143,13 @@ async function getPostsByCourse(req, res) {
   }
 }
 
+router.get("/posts", getPostsByCourse);
+
 
 // 2. POST /posts
 async function createPost(req, res) {
   const { title, content, tag, courseCode } = req.body;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
   const parsed = parseCourseCode(courseCode);
 
   // Only logged-in users can create posts.
@@ -169,14 +209,15 @@ async function createPost(req, res) {
       error: "Internal server error."
     });
   }
-});
+}
+router.post("/posts", createPost);
 
 
 // 3. PATCH /posts/:id
 async function updatePost(req, res) {
   const postId = req.params.id;
   const { title, content, tag } = req.body || {};
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
 
   if (!userId) {
     return res.status(401).json({
@@ -300,13 +341,14 @@ async function updatePost(req, res) {
       client.release();
     }
   }
-});
+}
+router.patch("/posts/:id", updatePost);
 
 
-// DELETE /posts/:id
-router.delete("/posts/:id", async (req, res) => {
+// 4. DELETE /posts/:id
+async function deletePost(req, res) {
   const postId = req.params.id;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
 
   if (!userId) {
     return res.status(401).json({
@@ -344,10 +386,11 @@ router.delete("/posts/:id", async (req, res) => {
     });
   }
 }
+router.delete("/posts/:id", deletePost);
 
 
-// GET /posts/:id/comments
-router.get("/posts/:id/comments", async (req, res) => {
+// 5. GET /posts/:id/comments
+async function getPostComments(req, res) {
   const postId = req.params.id;
 
   try {
@@ -379,12 +422,13 @@ router.get("/posts/:id/comments", async (req, res) => {
     });
   }
 }
+router.get("/posts/:id/comments", getPostComments);
 
 
-// POST /posts/:id/comments
-router.post("/posts/:id/comments", async (req, res) => {
+// 6. POST /posts/:id/comments
+async function createComment(req, res) {
   const postId = req.params.id;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
   const { content } = req.body;
 
   if (!userId) {
@@ -442,7 +486,8 @@ router.post("/posts/:id/comments", async (req, res) => {
       error: "Internal server error."
     });
   }
-});
+}
+router.post("/posts/:id/comments", createComment);
 
 
 /*-------------------- AI MODERATION RESULTS --------------------*/
@@ -552,8 +597,8 @@ async function saveModerationResult(post, reportId, moderation) {
 // POST /posts/:id/report
 router.post("/posts/:id/report", async (req, res) => {
   const postId = req.params.id;
-  const userId = req.session.userId;
-  const { reason } = req.body || {};
+  const userId = req.session?.userId;
+  const { reason, customReason } = req.body || {};
 
   // Only logged-in users can report posts.
   if (!userId) {
@@ -571,29 +616,37 @@ router.post("/posts/:id/report", async (req, res) => {
     });
   }
 
-  // Validate the report reason.
-  if (typeof reason !== "string" ||
-      !reason.trim() ||
-      reason.trim().length > 1000) {
+  // Validate preset reason or "Other" explanation
+  if (!reason || !ALLOWED_REPORT_REASONS.includes(reason)) {
     return res.status(400).json({
-      error: "A report reason of 1 to 1000 characters is required."
+      error: "Please select a valid report reason."
     });
+  }
+
+  let finalReason = reason;
+  if (reason === "Other") {
+    if (typeof customReason !== "string" || !customReason.trim() || customReason.trim().length > 1000) {
+      return res.status(400).json({
+        error: "Please enter an explanation of 1 to 1000 characters when selecting 'Other'."
+      });
+    }
+    finalReason = `Other: ${customReason.trim()}`;
   }
 
   let client;
   let post;
   let report;
+  let postHidden = false;
 
   try {
     client = await db.connect();
-
     await client.query("BEGIN");
 
     // Retrieve and lock the visible post.
-    // Include its current content version.
     const postResult = await client.query(`
       SELECT
         post_id,
+        user_id,
         title,
         content,
         content_version
@@ -605,7 +658,6 @@ router.post("/posts/:id/report", async (req, res) => {
 
     if (postResult.rows.length === 0) {
       await client.query("ROLLBACK");
-
       return res.status(404).json({
         error: "Post not found or unavailable."
       });
@@ -613,7 +665,15 @@ router.post("/posts/:id/report", async (req, res) => {
 
     post = postResult.rows[0];
 
-    // Prevent duplicate pending reports.
+    // Prevent users from reporting their own post
+    if (post.user_id === userId) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({
+        error: "You cannot report your own post."
+      });
+    }
+
+    // Prevent duplicate pending reports
     const existingReport = await client.query(`
       SELECT report_id
       FROM reports
@@ -624,7 +684,6 @@ router.post("/posts/:id/report", async (req, res) => {
 
     if (existingReport.rows.length > 0) {
       await client.query("ROLLBACK");
-
       return res.status(409).json({
         error: "You have already reported this post."
       });
@@ -644,17 +703,42 @@ router.post("/posts/:id/report", async (req, res) => {
     `, [
       postId,
       userId,
-      reason.trim()
+      finalReason
     ]);
 
     report = reportResult.rows[0];
 
+    // Auto-hide post once pending reports reach threshold
+    const countResult = await client.query(`
+      SELECT COUNT(DISTINCT reported_by)::int AS pending_count
+      FROM reports
+      WHERE post_id = $1
+        AND status = 'pending'
+    `, [postId]);
+
+    if (countResult.rows[0].pending_count === REPORT_HIDE_THRESHOLD) {
+      await client.query(`
+        UPDATE posts
+        SET is_hidden = TRUE
+        WHERE post_id = $1
+      `, [postId]);
+      postHidden = true;
+    }
+
     await client.query("COMMIT");
 
   } catch (error) {
-
     if (client) {
       await client.query("ROLLBACK").catch(() => {});
+    }
+
+    if (
+      error.code === "23505" &&
+      error.constraint === "unique_pending_post_reporter"
+    ) {
+      return res.status(409).json({
+        error: "You have already reported this post."
+      });
     }
 
     console.error("Error submitting report:", error);
@@ -664,54 +748,60 @@ router.post("/posts/:id/report", async (req, res) => {
     });
 
   } finally {
-
     if (client) {
       client.release();
     }
   }
 
   // Perform AI moderation after saving the report.
-  // Do not hold a database lock during the external API request.
   let moderation = null;
 
   try {
-
     moderation = await moderatePost(
       post.title,
       post.content
     );
-
   } catch (error) {
-
     console.error("AI moderation failed:", error.message);
   }
 
   try {
-
-    // Save the result only if the content version
-    // has not changed during AI analysis.
     await saveModerationResult(
       post,
       report.report_id,
       moderation
     );
-
   } catch (error) {
-
-    // Preserve the original report even if saving
-    // the AI moderation result fails.
     console.error(
       "Unable to save AI moderation result:",
       error.message
     );
   }
 
+  const latestPost = await db.query(
+    "SELECT is_hidden FROM posts WHERE post_id = $1",
+    [postId]
+  );
+
+  if (latestPost.rows.length > 0) {
+    postHidden = latestPost.rows[0].is_hidden;
+  }
+
   return res.status(201).json({
-    message: "Post reported successfully.",
+    message: postHidden
+      ? "Post reported and automatically hidden due to multiple reports."
+      : "Post reported successfully.",
     report_id: report.report_id,
-    status: report.status
+    status: report.status,
+    postHidden
   });
 });
 
+router.getPostsByCourse = getPostsByCourse;
+router.createPost = createPost;
+router.updatePost = updatePost;
+router.deletePost = deletePost;
+router.getPostComments = getPostComments;
+router.createComment = createComment;
 
 module.exports = router;
