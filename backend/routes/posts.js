@@ -68,11 +68,11 @@ router.get("/recent-courses", async (req, res) => {
 });
 
 
-// GET /posts?course=CSC+4110
-router.get("/posts", async (req, res) => {
+// 1. GET /posts?course=CSC+4110
+async function getPostsByCourse(req, res) {
   const courseCode = req.query.course;
   const parsed = parseCourseCode(courseCode);
-  const userId = req.session.userId || null;
+  const userId = req.session?.userId || null;
 
   if (!parsed) {
     return res.status(400).json({
@@ -81,8 +81,8 @@ router.get("/posts", async (req, res) => {
   }
 
   try {
-    // Exclude hidden posts.
-    const query = `
+    const query = userId
+      ? `
       SELECT
         p.post_id,
         p.user_id,
@@ -92,15 +92,31 @@ router.get("/posts", async (req, res) => {
         p.created_at,
         p.updated_at,
         u.email AS author_email,
-        CASE
-          WHEN $3::int IS NULL THEN FALSE
-          ELSE EXISTS (
-            SELECT 1 FROM reports r
-            WHERE r.post_id = p.post_id
-              AND r.reported_by = $3
-              AND r.status = 'pending'
-          )
-        END AS has_reported
+        EXISTS (
+          SELECT 1 FROM reports r
+          WHERE r.post_id = p.post_id
+            AND r.reported_by = $3
+            AND r.status = 'pending'
+        ) AS has_reported
+      FROM posts p
+      JOIN courses c ON p.course_id = c.course_id
+      JOIN users u ON p.user_id = u.user_id
+      WHERE c.subject = $1
+        AND c.course_number = $2
+        AND p.is_hidden = FALSE
+      ORDER BY p.created_at DESC;
+    `
+      : `
+      SELECT
+        p.post_id,
+        p.user_id,
+        p.title,
+        p.content,
+        p.tag,
+        p.created_at,
+        p.updated_at,
+        u.email AS author_email,
+        FALSE AS has_reported
       FROM posts p
       JOIN courses c ON p.course_id = c.course_id
       JOIN users u ON p.user_id = u.user_id
@@ -110,11 +126,11 @@ router.get("/posts", async (req, res) => {
       ORDER BY p.created_at DESC;
     `;
 
-    const result = await db.query(query, [
-      parsed.subject,
-      parsed.courseNumber,
-      userId
-    ]);
+    const queryParams = userId
+      ? [parsed.subject, parsed.courseNumber, userId]
+      : [parsed.subject, parsed.courseNumber];
+
+    const result = await db.query(query, queryParams);
 
     res.status(200).json(result.rows);
 
@@ -125,13 +141,15 @@ router.get("/posts", async (req, res) => {
       error: "Internal server error."
     });
   }
-});
+}
+
+router.get("/posts", getPostsByCourse);
 
 
-// POST /posts
-router.post("/posts", async (req, res) => {
+// 2. POST /posts
+async function createPost(req, res) {
   const { title, content, tag, courseCode } = req.body;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
   const parsed = parseCourseCode(courseCode);
 
   // Only logged-in users can create posts.
@@ -191,14 +209,15 @@ router.post("/posts", async (req, res) => {
       error: "Internal server error."
     });
   }
-});
+}
+router.post("/posts", createPost);
 
 
-// PATCH /posts/:id
-router.patch("/posts/:id", async (req, res) => {
+// 3. PATCH /posts/:id
+async function updatePost(req, res) {
   const postId = req.params.id;
   const { title, content, tag } = req.body || {};
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
 
   if (!userId) {
     return res.status(401).json({
@@ -322,13 +341,14 @@ router.patch("/posts/:id", async (req, res) => {
       client.release();
     }
   }
-});
+}
+router.patch("/posts/:id", updatePost);
 
 
-// DELETE /posts/:id
-router.delete("/posts/:id", async (req, res) => {
+// 4. DELETE /posts/:id
+async function deletePost(req, res) {
   const postId = req.params.id;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
 
   if (!userId) {
     return res.status(401).json({
@@ -365,11 +385,12 @@ router.delete("/posts/:id", async (req, res) => {
       error: "Internal server error."
     });
   }
-});
+}
+router.delete("/posts/:id", deletePost);
 
 
-// GET /posts/:id/comments
-router.get("/posts/:id/comments", async (req, res) => {
+// 5. GET /posts/:id/comments
+async function getPostComments(req, res) {
   const postId = req.params.id;
 
   try {
@@ -400,13 +421,14 @@ router.get("/posts/:id/comments", async (req, res) => {
       error: "Failed to load comments."
     });
   }
-});
+}
+router.get("/posts/:id/comments", getPostComments);
 
 
-// POST /posts/:id/comments
-router.post("/posts/:id/comments", async (req, res) => {
+// 6. POST /posts/:id/comments
+async function createComment(req, res) {
   const postId = req.params.id;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
   const { content } = req.body;
 
   if (!userId) {
@@ -464,7 +486,8 @@ router.post("/posts/:id/comments", async (req, res) => {
       error: "Internal server error."
     });
   }
-});
+}
+router.post("/posts/:id/comments", createComment);
 
 
 /*-------------------- AI MODERATION RESULTS --------------------*/
@@ -574,7 +597,7 @@ async function saveModerationResult(post, reportId, moderation) {
 // POST /posts/:id/report
 router.post("/posts/:id/report", async (req, res) => {
   const postId = req.params.id;
-  const userId = req.session.userId;
+  const userId = req.session?.userId;
   const { reason, customReason } = req.body || {};
 
   // Only logged-in users can report posts.
@@ -773,5 +796,12 @@ router.post("/posts/:id/report", async (req, res) => {
     postHidden
   });
 });
+
+router.getPostsByCourse = getPostsByCourse;
+router.createPost = createPost;
+router.updatePost = updatePost;
+router.deletePost = deletePost;
+router.getPostComments = getPostComments;
+router.createComment = createComment;
 
 module.exports = router;
