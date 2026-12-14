@@ -13,7 +13,7 @@ describe('createPost (POST /posts)', () => {
       body: {
         title: 'Project Help',
         content: 'How do I configure Jest?',
-        tag: 'Question',
+        tag: 'Assignment Heavy',
         courseCode: 'CSC 4110'
       }
     };

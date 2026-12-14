@@ -66,13 +66,6 @@
             <span class="catalog-arrow">&rsaquo;</span>
           </a>
 
-          <a href="https://bulletins.wayne.edu/courses/" target="_blank" rel="noopener" class="catalog-link">
-            <span class="catalog-link-text">
-              <span class="catalog-icon">&#128218;</span>
-              <span>View prerequisite information in Wayne State Course Catalog</span>
-            </span>
-            <span class="catalog-arrow">&rsaquo;</span>
-          </a>
         </div>
       </section>
 
@@ -90,7 +83,14 @@
 
             <div class="post-form-field">
               <label for="post-tag">Post tag:</label>
-              <input type="text" id="post-tag" placeholder="e.g. Study Tips" required>
+              <select id="post-tag" required>
+                <option value="" disabled selected>Select a tag</option>
+                <option value="Assignment Heavy">Assignment Heavy</option>
+                <option value="Project Heavy">Project Heavy</option>
+                <option value="Exam Heavy">Exam Heavy</option>
+                <option value="Mixed Workload">Mixed Workload</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
           </div>
 
@@ -113,12 +113,29 @@
     <section id="posts">
       <h2>What students say</h2>
 
-      <!--
-        The list starts with a "loading" message.
-        course.js replaces it with the posts once they arrive.
-        If there are no posts, the list becomes empty and the CSS shows the "empty" message.
-        If loading fails, course.js puts an error message here and the CSS styles it.
-      -->
+      <div class="posts-controls">
+        <div>
+          <label for="tag-filter">Filter by tag:</label>
+          <select id="tag-filter">
+            <option value="all">All Tags</option>
+            <option value="Assignment Heavy">Assignment Heavy</option>
+            <option value="Project Heavy">Project Heavy</option>
+            <option value="Exam Heavy">Exam Heavy</option>
+            <option value="Mixed Workload">Mixed Workload</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="sort-posts">Sort by:</label>
+          <select id="sort-posts">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="most_commented">Most Commented</option>
+          </select>
+        </div>
+      </div>
+
       <ul id="post-list">
         <li class="state-message state-loading">
           <span class="spinner" aria-hidden="true"></span>
