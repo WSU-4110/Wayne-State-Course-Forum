@@ -1,58 +1,67 @@
-create table users(
-user_id serial primary key,
-email varchar(255) unique not null, 
-password_hash varchar(255) not null,
-major varchar(100),
-year varchar(50),
-created_at timestamp default current_timestamp,
-email_verified BOOLEAN NOT NULL DEFAULT FALSE
+CREATE TABLE users (
+    user_id SERIAL PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    major VARCHAR(100),
+    year VARCHAR(50),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE
 );
 
-create table courses(
-course_id serial primary key, 
-subject varchar (10) not null,
-course_number varchar(10) not null,
-course_name varchar(255) not null,
-prerequisites text, 
-credits TEXT NOT NULL,
-created_at timestamp default current_timestamp,
-unique (subject, course_number)
+CREATE TABLE courses (
+    course_id SERIAL PRIMARY KEY,
+    subject VARCHAR(10) NOT NULL,
+    course_number VARCHAR(10) NOT NULL,
+    course_name VARCHAR(255) NOT NULL,
+    prerequisites TEXT,
+    credits TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (subject, course_number)
 );
 
-create table posts(
-post_id serial primary key, 
-user_id integer not null, 
-course_id integer not null, 
-title varchar(255) not null, 
-content text not null,
-tag varchar(50),
-created_at timestamp default current_timestamp,
-updated_at timestamp default current_timestamp,
-foreign key (user_id) references users(user_id),
-foreign key (course_id) references courses(course_id)
+CREATE TABLE posts (
+    post_id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    course_id INTEGER NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    content TEXT NOT NULL,
+    tag VARCHAR(50),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id)
 );
 
-create table comments (
-comment_id serial primary key,
-post_id integer not null, 
-user_id integer not null,
-reply_comment_id integer,
-content text not null,
-created_at timestamp default current_timestamp, 
-updated_at timestamp default current_timestamp,
-foreign key (post_id) references posts(post_id),
-foreign key (user_id) references users(user_id),
-foreign key (reply_comment_id) references comments(comment_id)
+CREATE TABLE comments (
+    comment_id SERIAL PRIMARY KEY,
+    post_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    reply_comment_id INTEGER,
+    content TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (post_id) REFERENCES posts(post_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (reply_comment_id)
+        REFERENCES comments(comment_id),
+
+    UNIQUE (comment_id, post_id),
+
+    FOREIGN KEY (reply_comment_id, post_id)
+        REFERENCES comments(comment_id, post_id)
 );
 
-create table email_verification_codes(
-    user_id integer primary key references users(user_id) on delete cascade,
-    code_hash text not null,
-    expires_at TIMESTAMPTZ not null,
-    attempts integer not null default 0,
-    created_at TIMESTAMPTZ not null default NOW()
+CREATE TABLE email_verification_codes (
+    user_id INTEGER PRIMARY KEY
+        REFERENCES users(user_id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-unique (comment_id, post_id),
-foreign key (reply_comment_id, post_id)
-    references comments(comment_id, post_id)
-)
+
+-- Additional database features:
+-- Run profile.sql for student profile functionality.
+-- Run sprint3_admin_reporting.sql for administrator
+-- roles, post visibility, and report management.

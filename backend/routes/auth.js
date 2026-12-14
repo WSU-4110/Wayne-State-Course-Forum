@@ -1,3 +1,4 @@
+
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
@@ -34,7 +35,7 @@ async function sendVerificationEmail(email, code) {
     console.log("Verification email request accepted by Brevo:", email);
 }
 
-/*-------------------- SIGNUP ROUTE  --------------------*/
+/*-------------------- SIGNUP ROUTE --------------------*/
 router.post('/signup', async (req, res) => {
 
     const { email, password, year, major } = req.body;
@@ -58,12 +59,13 @@ router.post('/signup', async (req, res) => {
         });
     }
 
-    // validate password again here incase front end is bypassed
+    // validate password again in case frontend is bypassed
     if (typeof password !== 'string' || password.length < 8) {
         return res.status(400).json({
             message: "Password must be at least 8 characters long."
         });
     }
+
     // validate years
     const validYears = [
         "Freshman",
@@ -72,6 +74,7 @@ router.post('/signup', async (req, res) => {
         "Senior",
         "Graduate"
     ];
+
     if (!validYears.includes(year)) {
         return res.status(400).json({
             message: "Please select a valid year."
@@ -83,9 +86,9 @@ router.post('/signup', async (req, res) => {
         return res.status(400).json({
             message: "Please enter a valid major (100 characters maximum)."
         });
-    }   
+    }
 
-    // check if the email alread exists in database
+    // check if the email already exists in database
     try {
         const existingUser = await pool.query(
             'SELECT user_id FROM users WHERE LOWER(email) = LOWER($1)',
@@ -103,11 +106,10 @@ router.post('/signup', async (req, res) => {
 
         return res.status(500).json({
             message: "An error occurred while checking the email."
-    });
-
+        });
     }
 
-    try{
+    try {
         // password hashing
         const saltRounds = 12;
         const passwordHash = await bcrypt.hash(password, saltRounds);
@@ -115,23 +117,24 @@ router.post('/signup', async (req, res) => {
         // generate and hash the verification code
         const verificationCode = crypto.randomInt(100000, 1000000).toString();
         const verificationCodeHash = await bcrypt.hash(verificationCode, saltRounds);
-        const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-        
-        
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
         // insert new user into database
+        // Sprint 3: New accounts receive the default 'user' role.
+        // Administrator privileges cannot be assigned through signup.
         const newUser = await pool.query(
             `INSERT INTO users (email, password_hash, year, major)
             VALUES ($1, $2, $3, $4)
             RETURNING user_id, email, year, major`,
             [
-                email.toLowerCase(), 
+                email.toLowerCase(),
                 passwordHash,
                 year,
                 major.trim()
             ]
-        
         );
-            // insert verification code into database
+
+        // insert verification code into database
         await pool.query(
             `INSERT INTO email_verification_codes (user_id, code_hash, expires_at)
             VALUES ($1, $2, $3)`,
@@ -141,6 +144,7 @@ router.post('/signup', async (req, res) => {
                 expiresAt
             ]
         );
+
         try {
             await sendVerificationEmail(
                 newUser.rows[0].email,
@@ -160,7 +164,8 @@ router.post('/signup', async (req, res) => {
             message: "Account created. Please verify your email. ",
             email: newUser.rows[0].email
         });
-   } catch (error) {
+
+    } catch (error) {
         console.error("Signup error:", error);
 
         if (error.code === "23505") {
@@ -172,12 +177,12 @@ router.post('/signup', async (req, res) => {
         return res.status(500).json({
             message: "An error occurred during signup."
         });
-   }
-})
+    }
+});
 
 
-/*-------------------- LOGIN ROUTE  --------------------*/
-router.post('/login', async(req, res) =>{
+/*-------------------- LOGIN ROUTE --------------------*/
+router.post('/login', async (req, res) => {
     const { email, password } = req.body;
 
     // check if required info was received
@@ -189,30 +194,33 @@ router.post('/login', async(req, res) =>{
 
     try {
         // look in users table for info
-       const result = await pool.query(
-            `SELECT user_id, email, password_hash, email_verified
+        // Sprint 3: Retrieve the user's administrator or regular user role
+        const result = await pool.query(
+            `SELECT user_id, email, password_hash, email_verified, role
             FROM users
             WHERE LOWER(email) = LOWER($1)`,
             [email]
         );
 
-        //no matching users
+        // no matching users
         if (result.rows.length === 0) {
             return res.status(401).json({
                 message: "Invalid email or password"
             });
         }
+
         const user = result.rows[0];
-       
-        //check password        
+
+        // check password
         const passwordMatched = await bcrypt.compare(password, user.password_hash);
-        if (!passwordMatched){
+
+        if (!passwordMatched) {
             return res.status(401).json({
                 message: "Invalid email or password"
             });
         }
 
-        // check verfication
+        // check verification
         if (!user.email_verified) {
             return res.status(403).json({
                 message: "Please verify your email before logging in.",
@@ -220,26 +228,30 @@ router.post('/login', async(req, res) =>{
                 email: user.email
             });
         }
-        // create the login session and store the ID. browser will get a session cookie
+
+        // create the login session and store the ID
         req.session.userId = user.user_id;
 
         // save the session
         req.session.save((error) => {
             if (error) {
                 console.error("Session error:", error);
+
                 return res.status(500).json({
                     message: "Unable to create login session."
                 });
             }
 
+            // Sprint 3: Return the user's role to the frontend
             return res.status(200).json({
                 message: "Login successful!",
                 user: {
                     user_id: user.user_id,
-                    email: user.email
-            }
+                    email: user.email,
+                    role: user.role
+                }
+            });
         });
-    });
 
     } catch (error) {
         console.error("Login database error:", error);
@@ -250,10 +262,12 @@ router.post('/login', async(req, res) =>{
     }
 });
 
-/*--------------------  CHECK LOGIN STATUS ROUTE  --------------------*/
+
+/*-------------------- CHECK LOGIN STATUS ROUTE --------------------*/
 /*--------- this route is to keep user signed in across pages --------*/
 router.get("/me", async (req, res) => {
-    //checking for user id to see if logged out
+
+    // checking for user id to see if logged out
     if (!req.session.userId) {
         return res.status(401).json({
             message: "Not logged in."
@@ -262,85 +276,94 @@ router.get("/me", async (req, res) => {
 
     try {
         // grab user information
+        // Sprint 3: Include the user's current role
         const result = await pool.query(
-            `SELECT user_id, email, year, major
+            `SELECT user_id, email, year, major, role
              FROM users
              WHERE user_id = $1`,
             [req.session.userId]
         );
 
-        // checks if user doesnt exit
+        // checks if user doesn't exist
         if (result.rows.length === 0) {
             return res.status(401).json({
                 message: "User not found."
             });
         }
 
-        // return the user info for front end
+        // return the user info for frontend
         return res.status(200).json({
             user: result.rows[0]
         });
 
     } catch (error) {
         console.error("Session check error:", error);
+
         return res.status(500).json({
             message: "Could not check login status."
         });
     }
 });
 
-/*--------------------  LOGOUT ROUTE  --------------------*/
+
+/*-------------------- LOGOUT ROUTE --------------------*/
 router.post("/logout", (req, res) => {
 
     // ends the session for the user logging out
     req.session.destroy((err) => {
         if (err) {
             console.error("Logout error:", err);
+
             return res.status(500).json({
                 message: "Could not log out."
             });
         }
+
         res.clearCookie("connect.sid");
+
         return res.status(200).json({
             message: "Logged out successfully."
         });
     });
 });
 
-/*------------------ VERIFY EMAIL ROUTE  ------------------*/
-router.post("/verify-email", async(req, res) =>{
-    const {email, code} = req.body;
 
-    // check that email email and code were provided
-    if(
+/*------------------ VERIFY EMAIL ROUTE ------------------*/
+router.post("/verify-email", async (req, res) => {
+
+    const { email, code } = req.body;
+
+    // check that email and code were provided
+    if (
         typeof email !== 'string' ||
         typeof code !== 'string' ||
         !/^\d{6}$/.test(code)
-    ){
+    ) {
         return res.status(400).json({
             message: "A valid email and 6 digit code are required"
         });
     }
 
-    try{
+    try {
         const result = await pool.query(
             `SELECT u.user_id, v.code_hash, v.expires_at, v.attempts
-            FROM users u 
+            FROM users u
             JOIN email_verification_codes v on u.user_id = v.user_id
-            WHERE lower(u.email)= lower($1)
+            WHERE lower(u.email) = lower($1)
                 AND u.email_verified = FALSE`,
             [email]
         );
 
-        if (result.rows.length === 0){
+        if (result.rows.length === 0) {
             return res.status(400).json({
                 message: "No pending verification found for this email"
             });
         }
+
         const verification = result.rows[0];
 
-        //check if the code expired
-        if (new Date() > new Date(verification.expires_at)){
+        // check if the code expired
+        if (new Date() > new Date(verification.expires_at)) {
             return res.status(400).json({
                 message: "Verification code has expired"
             });
@@ -355,18 +378,21 @@ router.post("/verify-email", async(req, res) =>{
 
         // compare the code the user added
         const isValid = await bcrypt.compare(code, verification.code_hash);
-        if (!isValid){
+
+        if (!isValid) {
             await pool.query(
                 `UPDATE email_verification_codes
-                SET attempts = attempts +1
+                SET attempts = attempts + 1
                 WHERE user_id = $1`,
                 [verification.user_id]
             );
+
             return res.status(400).json({
                 message: "Incorrect verification code"
             });
         }
-        // mark the account as verfied
+
+        // mark the account as verified
         await pool.query(
             `UPDATE users
             SET email_verified = TRUE
@@ -374,35 +400,38 @@ router.post("/verify-email", async(req, res) =>{
             [verification.user_id]
         );
 
-        // delete the code after succesful user
+        // delete the code after successful verification
         await pool.query(
             `DELETE FROM email_verification_codes
             WHERE user_id = $1`,
             [verification.user_id]
         );
 
-        
         return res.status(200).json({
             message: "Email verified sucessfully. You can log in now"
         });
 
-    } catch(error){
+    } catch (error) {
         console.error("Email verification error: ", error);
+
         return res.status(500).json({
             message: "An error occured during email verification"
         });
     }
-})
+});
 
-/*--------------  RESEND VERIFICATION CODE ROUTE  -------------*/
-router.post("/resend-verification", async(req, res) =>{
+
+/*-------------- RESEND VERIFICATION CODE ROUTE -------------*/
+router.post("/resend-verification", async (req, res) => {
 
     const email = req.body.email?.trim().toLowerCase();
-    if (!email || !email.endsWith("@wayne.edu")){
+
+    if (!email || !email.endsWith("@wayne.edu")) {
         return res.status(400).json({
             message: "Please return a valid WSU email address."
         });
     }
+
     try {
         const result = await pool.query(
             `SELECT u.user_id, u.email_verified, v.created_at
@@ -413,53 +442,65 @@ router.post("/resend-verification", async(req, res) =>{
             [email]
         );
 
-        if (result.rows.length === 0 ||
-            result.rows[0].email_verified) {
-            return res.json({ 
-                message: "If this account requires verification, a new code will be sent." 
+        if (
+            result.rows.length === 0 ||
+            result.rows[0].email_verified
+        ) {
+            return res.json({
+                message: "If this account requires verification, a new code will be sent."
             });
         }
+
         const user = result.rows[0];
 
         // 60 second cooldown
-        if (user.created_at){
-            const elapsed = Date.now()-new Date(user.created_at).getTime();
-            if (elapsed < 60000){
+        if (user.created_at) {
+            const elapsed = Date.now() - new Date(user.created_at).getTime();
+
+            if (elapsed < 60000) {
                 return res.status(429).json({
                     message: "Please wait before requesting another code.",
                     retryAfter: Math.ceil((60000 - elapsed) / 1000)
                 });
             }
         }
+
         // generate and hash the verification code
         const saltRounds = 12;
         const verificationCode = crypto.randomInt(100000, 1000000).toString();
         const verificationCodeHash = await bcrypt.hash(verificationCode, saltRounds);
-        const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
         await pool.query(
-            `INSERT INTO email_verification_codes (user_id, code_hash, expires_at, attempts, created_at)
+            `INSERT INTO email_verification_codes
+            (user_id, code_hash, expires_at, attempts, created_at)
             VALUES ($1, $2, $3, 0, NOW())
-                         ON CONFLICT (user_id)
-             DO UPDATE SET
+            ON CONFLICT (user_id)
+            DO UPDATE SET
                 code_hash = EXCLUDED.code_hash,
                 expires_at = EXCLUDED.expires_at,
                 attempts = 0,
                 created_at = NOW()`,
-            [user.user_id, verificationCodeHash, expiresAt],
+            [
+                user.user_id,
+                verificationCodeHash,
+                expiresAt
+            ]
         );
-        
+
         await sendVerificationEmail(email, verificationCode);
 
         return res.json({
             message: "A new code will be sent."
         });
-    }catch(error){
+
+    } catch (error) {
         console.error("Resend verification error:", error);
+
         return res.status(500).json({
             message: "Unable to resend verification code."
         });
     }
+});
 
-})
 module.exports = router;

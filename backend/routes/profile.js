@@ -336,6 +336,7 @@ router.get ("/:userId", async (req, res) => {
                 LEFT JOIN courses c
                     ON p.course_id = c.course_id
                 WHERE p.user_id = $1
+                AND p.is_hidden = FALSE
                 ORDER BY p.created_at DESC`,
                 [userId]
             );
@@ -352,13 +353,15 @@ router.get ("/:userId", async (req, res) => {
         if (isOwner || user.show_posts) {
             const commentsResult = await pool.query(
                 `SELECT
-                    comment_id,
-                    post_id,
-                    content,
-                    created_at
-                FROM comments
-                WHERE user_id = $1
-                ORDER BY created_at DESC`,
+                    c.comment_id,
+                    c.post_id,
+                    c.content,
+                    c.created_at
+                FROM comments c
+                JOIN posts p ON c.post_id = p.post_id
+                WHERE c.user_id = $1
+                AND p.is_hidden = FALSE
+                ORDER BY c.created_at DESC`,
                 [userId]
             );
 
