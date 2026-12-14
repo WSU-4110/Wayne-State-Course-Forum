@@ -1,6 +1,3 @@
-const request = require("supertest");
-const express = require("express");
-
 jest.mock("../db", () => ({
   connect: jest.fn(),
   query: jest.fn()
@@ -13,15 +10,25 @@ jest.mock("../services/aiModeration", () => ({
 const db = require("../db");
 const postsRouter = require("../routes/posts");
 
-function createAppWithUser(userId) {
-  const app = express();
-  app.use(express.json());
-  app.use((req, _res, next) => {
-    req.session = { userId };
-    next();
-  });
-  app.use("/api", postsRouter);
-  return app;
+// Grab the POST /posts/:id/report handler directly from the Express router
+const reportLayer = postsRouter.stack.find(
+  (layer) => layer.route && layer.route.path === "/posts/:id/report" && layer.route.methods.post
+);
+const reportPostHandler = reportLayer.route.stack[0].handle;
+
+function createMockRes() {
+  return {
+    statusCode: 200,
+    body: null,
+    status: jest.fn(function (code) {
+      this.statusCode = code;
+      return this;
+    }),
+    json: jest.fn(function (payload) {
+      this.body = payload;
+      return this;
+    })
+  };
 }
 
 describe("POST /api/posts/:id/report - visibility threshold", () => {
@@ -33,7 +40,6 @@ describe("POST /api/posts/:id/report - visibility threshold", () => {
       query: jest.fn(),
       release: jest.fn()
     };
-    db.connect.mockResolvedValue(mockClient);
   });
 
   test("keeps post visible after 2 unique reports and hides it after the 3rd", async () => {
@@ -56,23 +62,46 @@ describe("POST /api/posts/:id/report - visibility threshold", () => {
       }
 
       mockClient.query.mockResolvedValueOnce({}); // COMMIT
+
+      // Mock the second db.connect() inside saveModerationResult
+      const aiClient = {
+        query: jest.fn()
+          .mockResolvedValueOnce({}) // BEGIN
+          .mockResolvedValueOnce({ rows: [{ content_version: 1 }] }) // SELECT content_version
+          .mockResolvedValueOnce({ rowCount: 1 }) // UPDATE reports ai_status = 'failed'
+          .mockResolvedValueOnce({}), // COMMIT
+        release: jest.fn()
+      };
+
+      db.connect
+        .mockResolvedValueOnce(mockClient)
+        .mockResolvedValueOnce(aiClient);
+
       db.query.mockResolvedValueOnce({ rows: [{ is_hidden: isHidden }] }); // Post-AI is_hidden re-check
     }
 
     // 2nd unique report -> post remains visible
     setupReportQueries(2);
-    const secondRes = await request(createAppWithUser(102))
-      .post(`/api/posts/${postId}/report`)
-      .send({ reason: "Spam or misleading" });
+    const secondReq = {
+      params: { id: String(postId) },
+      session: { userId: 102 },
+      body: { reason: "Spam or misleading" }
+    };
+    const secondRes = createMockRes();
+    await reportPostHandler(secondReq, secondRes);
 
     expect(secondRes.statusCode).toBe(201);
     expect(secondRes.body.postHidden).toBe(false);
 
     // 3rd unique report -> post becomes hidden
     setupReportQueries(3);
-    const thirdRes = await request(createAppWithUser(103))
-      .post(`/api/posts/${postId}/report`)
-      .send({ reason: "Spam or misleading" });
+    const thirdReq = {
+      params: { id: String(postId) },
+      session: { userId: 103 },
+      body: { reason: "Spam or misleading" }
+    };
+    const thirdRes = createMockRes();
+    await reportPostHandler(thirdReq, thirdRes);
 
     expect(thirdRes.statusCode).toBe(201);
     expect(thirdRes.body.postHidden).toBe(true);
