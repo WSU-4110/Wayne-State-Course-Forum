@@ -961,3 +961,258 @@ footer {
     padding: 24px;
   }
 }
+
+/* ==========================================================
+   Course forum page (Sprint 3 - Elyas)
+   These classes replace the inline styles that were in course.html,
+   so the look lives in one place and is easy to change.
+   ========================================================== */
+
+.course-main {
+  max-width: 1200px;
+}
+
+/* Two cards side by side, and stacked on small screens.
+   min(100%, 420px) stops the cards from overflowing on phones. */
+.course-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px;
+  margin-bottom: 32px;
+  align-items: stretch;
+}
+
+/* The white box used for both top cards */
+.course-card {
+  background-color: white;
+  border: 1px solid #dcdcdc;
+  border-radius: 10px;
+  padding: 28px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.course-card h2 {
+  margin-top: 0;
+  margin-bottom: 18px;
+  font-size: 22px;
+  color: #222222;
+}
+
+.course-info-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Course code + name with the green bar on the left */
+.course-title-block {
+  border-left: 6px solid var(--green);
+  padding-left: 16px;
+  margin-bottom: 24px;
+}
+
+.course-title-block h1 {
+  margin: 0;
+  font-size: 38px;
+  line-height: 1.1;
+  color: var(--green);
+}
+
+.course-title-block p {
+  margin: 8px 0 0;
+  font-size: 20px;
+  font-weight: bold;
+  color: #222222;
+}
+
+/* The two Course Catalog links */
+.catalog-links {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.catalog-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #f1f7f5;
+  border: 1px solid #d5e5e0;
+  border-radius: 6px;
+  padding: 14px 16px;
+  text-decoration: none;
+  color: #222222;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+/* New: the link reacts when you point at it */
+.catalog-link:hover {
+  background-color: #e3f0ec;
+  border-color: var(--green);
+}
+
+.catalog-link-text {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.catalog-icon {
+  font-size: 18px;
+  color: var(--green);
+}
+
+.catalog-arrow {
+  font-size: 18px;
+  color: #555555;
+}
+
+/* The "Share your experience" form */
+.post-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.post-form-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+}
+
+.post-form-bottom {
+  align-items: center;
+  gap: 16px;
+}
+
+.post-form-field {
+  flex: 1;
+}
+
+.post-form-field label {
+  display: block;
+  font-weight: bold;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.post-form-field input,
+.post-form-field textarea {
+  width: 100%;
+  padding: 9px 10px;
+  font-size: 14px;
+  border: 1px solid #aaaaaa;
+  border-radius: 6px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.post-form-bottom button {
+  white-space: nowrap;
+  margin-top: 20px;
+}
+
+/* On phones, put the form fields under each other */
+@media (max-width: 600px) {
+  .post-form-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .post-form-bottom button {
+    margin-top: 0;
+  }
+}
+
+#posts h2 {
+  font-size: 24px;
+  margin-bottom: 16px;
+}
+
+/* ---------- Loading, empty and error states ---------- */
+
+/* Any list item WITHOUT data-post-id is not a real post.
+   It is a status message: "loading..." or "unable to load posts". */
+#post-list > li:not([data-post-id]) {
+  border-left: 4px solid #cccccc;
+  color: #555555;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+}
+
+#post-list > li:not([data-post-id]) p {
+  margin: 0;
+}
+
+/* Error state: course.js writes a plain <li><p>Unable to load posts...</p></li>.
+   Every message that is NOT the loading message is an error, so make it red. */
+#post-list > li:not([data-post-id]):not(.state-loading) {
+  border-left-color: #c0392b;
+  background-color: #fdecea;
+  color: #8a1f14;
+}
+
+/* Empty state: when there are no posts, course.js leaves the list empty.
+   :empty means "has nothing inside", so CSS shows this message by itself. */
+#post-list:empty::before {
+  content: "No posts yet. Be the first to share your experience with this course!";
+  display: block;
+  background-color: white;
+  border: 2px dashed #d5e5e0;
+  border-radius: 6px;
+  padding: 24px 16px;
+  text-align: center;
+  color: #555555;
+}
+
+/* Small spinning circle for the loading message */
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #d5e5e0;
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* "Course not found" box */
+.state-not-found {
+  text-align: center;
+  max-width: 600px;
+  margin: 40px auto;
+}
+
+.state-not-found h1 {
+  color: var(--green);
+  margin-top: 0;
+}
+
+.state-button {
+  display: inline-block;
+  background-color: var(--gold);
+  color: var(--green);
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-weight: bold;
+  text-decoration: none;
+}
+
+.state-button:hover {
+  background-color: #e6b800;
+}
+
+/* When the course is not found, course.js hides #course-info.
+   :has() lets us hide the whole top row (including the post form) at the same time. */
+.course-top-grid:has(#course-info[hidden]) {
+  display: none;
+}

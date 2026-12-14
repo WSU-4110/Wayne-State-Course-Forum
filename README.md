@@ -1,34 +1,127 @@
-WAYNE STATE COURSE FORUM 
-CSC 4110 - Software Engineering - Wayne State University
-Fall 2026 
-Project Status: In development 
+# Wayne State Course Forum
 
+CSC 4110 Software Engineering, Section 005, Wayne State University, Fall 2026
 
-PROJECT OVERVIEW
-The Wayne State Course Forum is a web application created with the intention to help Wayne State University students learn and share their class experiences with others. Instead of searching multiple websites or media, students will be able to look up specific Wayne State courses and find discussions in one place.
+**Project status:** In development (Sprint 3)
 
-PURPOSE
-This project aims: 
-To make it easier to find information and student perspectives about Wayne State courses
-To let students share their advice about course workload, preparation, studying, and expectations
-To provide a groundwork for a searchable, student-centered course discussion community.
+**Live site:** https://wsu-4110.github.io/Wayne-State-Course-Forum/frontend/pages/index.html
 
-FUNCTIONALITY 
-Homepage: Wayne State University landing page with navigation to site pages and university news/events
-Course Search: Users shall be able to search for real Wayne State courses using subject abbreviation and course number 
-Course validation: backend confirms whether a requested course exists using saved course records in Neon database. When needed, course information shall be retrieved from the official Wayne State University course bulletin website.
-Course pages: Every course shall have specific pages to display available course information and retrieve discussion posts that are associated with them.
+## Project overview
 
-TECHNOLOGY STACK
-Frontend - HTML, CSS, JavaScript, hosted on GitHub Pages
-Backend - Node.js, Express.js, hosted on Render
-Database - PostgresSQL, hosted on Neon 
-VCS - GitHub
+The Wayne State Course Forum is a web application that helps Wayne State University students learn about and share their class experiences. Instead of checking the course catalog, RateMyProfessor, and Reddit separately, students can look up a specific Wayne State course and find student discussions about it in one place. Posts are about the course (workload, tips, what to expect), not about calling out professors.
 
-DEPLOYMENT
-Frontend: https://wsu-4110.github.io/Wayne-State-Course-Forum/frontend/pages/index.html 
-Backend: https://wayne-state-course-forum.onrender.com/
-Source Code: https://github.com/WSU-4110/Wayne-State-Course-Forum 
+## Purpose
 
-CONTRIBUTORS
+- Make it easier to find information and student perspectives about Wayne State courses.
+- Let students share advice about course workload, preparation, studying, and expectations.
+- Build a searchable, student-centered course discussion community.
 
+## Features
+
+**Done (Sprints 1 and 2)**
+
+- **Home page:** Wayne State landing page with a campus slideshow, navigation to every page, and university news and events.
+- **Course search:** search real Wayne State courses by subject and course number, with a list of recently active courses.
+- **Course validation:** the backend checks whether a course exists using saved course records in the Neon database. When needed, it gets the course information from the official Wayne State course bulletin website.
+- **Course pages:** every course has its own page with the course information and its discussion posts. A "course not found" message shows when the course does not exist.
+- **Accounts:** sign up with a Wayne State email, verify the email with a code, log in, and log out. The same header on every page shows "Log in / Sign up" or the user's name and "Log out".
+- **Posts:** logged-in users can create posts on a course page with a title, a tag, and their experience. Users can edit and delete their own posts. Guests can read but cannot post.
+- **Comments:** users can comment on posts.
+- **Profiles:** each user has a profile page and can manage their bio, privacy settings, and course enrollments.
+
+**Planned (Sprint 3)**
+
+- Report posts, with admin roles to review reports
+- Filter, sort, and categorize posts
+- Rate course difficulty and show the ratings on the course page
+- Better loading, empty, and error states on the course page
+- Limit posting in graduate-level courses to students in that major
+
+## Technology stack
+
+| Part | Technology | Hosted on |
+|------|-----------|-----------|
+| Frontend | HTML, CSS, JavaScript | GitHub Pages |
+| Backend | Node.js, Express.js | Render |
+| Database | PostgreSQL | Neon |
+| Email codes | Brevo API | |
+| Unit testing | Jest | |
+| Version control | Git and GitHub | |
+
+## Project structure
+
+```
+backend/          Express server (server.js), API routes, database connection
+  routes/         auth.js, courses.js, posts.js, profile.js
+database/         SQL files that create the tables
+docs/             Diagrams (UML, activity, use case) and sprint documents
+frontend/
+  pages/          HTML pages (index, search, course, login, signup, profile, ...)
+  css/            style.css, shared by all pages
+  js/             JavaScript for each page
+installation.md   How to set up and run the project
+```
+
+## API overview
+
+All routes start with `https://wayne-state-course-forum.onrender.com/api`.
+
+| Area | Routes |
+|------|--------|
+| Accounts | `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/verify-email`, `POST /auth/resend-verification` |
+| Courses | `GET /courses/subjects`, `GET /courses/validate`, `GET /courses/:code` |
+| Posts | `GET /posts`, `POST /posts`, `PATCH /posts/:id`, `DELETE /posts/:id`, `GET /recent-courses` |
+| Comments | `GET /posts/:id/comments`, `POST /posts/:id/comments` |
+| Profile | `GET /profile/manage`, `PUT /profile/manage`, `GET`/`POST /profile/manage/enrollments`, `DELETE /profile/manage/enrollments/:enrollmentId` |
+
+## Installation
+
+See [installation.md](installation.md) for the full steps. Short version:
+
+```bash
+git clone https://github.com/WSU-4110/Wayne-State-Course-Forum.git
+cd Wayne-State-Course-Forum/backend
+npm install
+# create backend/.env (see installation.md)
+npm start
+```
+
+Then open `frontend/pages/index.html` with VS Code Live Server.
+
+## Testing
+
+The team uses **Jest** for unit tests. Each member's tests are on their own branch:
+
+| Member | Branch | Run from | Test files |
+|--------|--------|----------|------------|
+| Amarda | `Amarda_unittest` | `backend/` | `backend/tests/` |
+| Elyas | `Elyas_unittest` | `backend/` | `backend/tests/` |
+| Kayla | `kayla_unittest` | project root | `frontend/tests/` |
+| Ronald | `Ronald_unittest` | project root | `backend/__tests__/` |
+
+Example:
+
+```bash
+git checkout Elyas_unittest
+cd backend
+npm install
+npx jest
+```
+
+On Windows PowerShell, use `npx.cmd jest` if `npx` is blocked. More details are in [installation.md](installation.md#7-run-the-unit-tests-jest).
+
+## Deployment
+
+- **Frontend:** https://wsu-4110.github.io/Wayne-State-Course-Forum/frontend/pages/index.html
+- **Backend:** https://wayne-state-course-forum.onrender.com/
+- **Source code:** https://github.com/WSU-4110/Wayne-State-Course-Forum
+
+## Contributors
+
+| Name | GitHub | Main role |
+|------|--------|-----------|
+| Nickolas Yang | [@NNY-LL](https://github.com/NNY-LL) | Course data, search, validation, and web scraper. Team organizer. |
+| Kayla Havey | [@kaylahav05](https://github.com/kaylahav05) | User accounts, email verification, profiles, moderation. Meeting notes. |
+| Amarda Brace | [@amardab](https://github.com/amardab) | Database design and schema, homepage and search page redesign. |
+| Ronald Lico | [@Shammycoop](https://github.com/Shammycoop) | Frontend and backend integration, posting, editing, deleting, comments. |
+| Elyas Almekhlafi | [@ElyasAlmekhlafi](https://github.com/ElyasAlmekhlafi) | Visual design: page layout, navigation, course page template, shared header and CSS. |

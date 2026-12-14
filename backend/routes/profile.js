@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const pool = require("../db");
+const validateMajor = require("../validateMajor");
 
 const {
     createBasicStudentProfile,
@@ -83,6 +84,25 @@ router.put("/manage", async (req, res) => {
         });
     }
 
+    // check if major exists in WSU academic programs
+    let matchedMajor;
+
+    try {
+        matchedMajor = await validateMajor(major);
+    } catch (error) {
+        console.error("Major validation failed:", error.message);
+
+        return res.status(503).json({
+            message: "Unable to verify WSU majors. Please try again."
+        });
+    }
+
+    if (!matchedMajor) {
+        return res.status(400).json({
+            message: "Please enter a valid Wayne State University major."
+        });
+    }
+
     try {
         const result = await pool.query( // update database with changes
             `UPDATE users
@@ -95,7 +115,7 @@ router.put("/manage", async (req, res) => {
              RETURNING user_id, major, year, bio,
                        show_posts, show_enrollments`,
             [
-                major.trim(),
+                matchedMajor,
                 year,
                 bio.trim(),
                 show_posts,
@@ -336,6 +356,7 @@ router.get ("/:userId", async (req, res) => {
                 LEFT JOIN courses c
                     ON p.course_id = c.course_id
                 WHERE p.user_id = $1
+                AND p.is_hidden = FALSE
                 ORDER BY p.created_at DESC`,
                 [userId]
             );
@@ -352,13 +373,15 @@ router.get ("/:userId", async (req, res) => {
         if (isOwner || user.show_posts) {
             const commentsResult = await pool.query(
                 `SELECT
-                    comment_id,
-                    post_id,
-                    content,
-                    created_at
-                FROM comments
-                WHERE user_id = $1
-                ORDER BY created_at DESC`,
+                    c.comment_id,
+                    c.post_id,
+                    c.content,
+                    c.created_at
+                FROM comments c
+                JOIN posts p ON c.post_id = p.post_id
+                WHERE c.user_id = $1
+                AND p.is_hidden = FALSE
+                ORDER BY c.created_at DESC`,
                 [userId]
             );
 
