@@ -593,7 +593,7 @@ router.post("/posts/:id/report", async (req, res) => {
     });
   }
 
-  // Validate preset reason or "Other" explanation (#14)
+  // Validate preset reason or "Other" explanation 
   if (!reason || !ALLOWED_REPORT_REASONS.includes(reason)) {
     return res.status(400).json({
       error: "Please select a valid report reason."
@@ -650,7 +650,7 @@ router.post("/posts/:id/report", async (req, res) => {
       });
     }
 
-    // Prevent duplicate pending reports (#10)
+    // Prevent duplicate pending reports 
     const existingReport = await client.query(`
       SELECT report_id
       FROM reports
@@ -685,7 +685,7 @@ router.post("/posts/:id/report", async (req, res) => {
 
     report = reportResult.rows[0];
 
-    // Auto-hide post once pending reports reach threshold (#8)
+    // Auto-hide post once pending reports reach threshold 
     const countResult = await client.query(`
       SELECT COUNT(*)::int AS pending_count
       FROM reports

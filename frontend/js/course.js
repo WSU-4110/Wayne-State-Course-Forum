@@ -602,7 +602,7 @@ if (courseCode === "") {
         }
 
 
-        // Validate report reason (#14).
+        // Validate report reason .
 
         if (!reason) {
             message.textContent =
