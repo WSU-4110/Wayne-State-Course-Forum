@@ -118,9 +118,21 @@ if (courseCode === "") {
 
             const posts = await res.json();
 
+            //check and displays a distinct message when no filter is active versus when a category filter returns zero matches
             if (posts.length === 0) {
+                const activeTag =
+                    tagFilterSelect &&
+                    tagFilterSelect.value &&
+                    tagFilterSelect.value !== "all"
+                        ? tagFilterSelect.value
+                        : "";
+
+                const emptyText = activeTag
+                    ? `No posts found in the "${escapeHtml(activeTag)}" category.`
+                    : "No posts yet. Be the first to share your experience with this course!";
+
                 list.innerHTML =
-                    "<li style='list-style: none; padding: 12px;'>No posts found matching the selected filter.</li>";
+                    `<li style='list-style: none; padding: 12px;'>${emptyText}</li>`;
                 return;
             }
 
