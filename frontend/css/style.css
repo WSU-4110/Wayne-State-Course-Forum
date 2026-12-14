@@ -1120,6 +1120,14 @@ footer {
   }
 }
 
+.posts-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
 #posts h2 {
   font-size: 24px;
   margin-bottom: 16px;

@@ -51,7 +51,7 @@ describe('updatePost (PATCH /posts/:id)', () => {
       .mockResolvedValueOnce({ rows: [] }) // SELECT existing post
       .mockResolvedValueOnce({}); // ROLLBACK
 
-    const req = { params: { id: '1' }, body: { title: 'T', content: 'C', tag: 'General' }, session: { userId: 1 } };
+    const req = { params: { id: '1' }, body: { title: 'T', content: 'C', tag: 'Assignment Heavy' }, session: { userId: 1 } };
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
 
     await updatePost(req, res);
@@ -63,7 +63,7 @@ describe('updatePost (PATCH /posts/:id)', () => {
   });
 
   test('returns 200 and updated post when authorized and valid', async () => {
-    const updatedRow = { post_id: 1, title: 'New', content: 'Body', tag: 'General' };
+    const updatedRow = { post_id: 1, title: 'New', content: 'Body', tag: 'Assignment Heavy' };
 
     mockClient.query
       .mockResolvedValueOnce({}) // BEGIN
@@ -74,7 +74,7 @@ describe('updatePost (PATCH /posts/:id)', () => {
       .mockResolvedValueOnce({}) // UPDATE reports (reset AI moderation)
       .mockResolvedValueOnce({}); // COMMIT
 
-    const req = { params: { id: '1' }, body: { title: 'New', content: 'Body', tag: 'General' }, session: { userId: 1 } };
+    const req = { params: { id: '1' }, body: { title: 'New', content: 'Body', tag: 'Assignment Heavy' }, session: { userId: 1 } };
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
 
     await updatePost(req, res);

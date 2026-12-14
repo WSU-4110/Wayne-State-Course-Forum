@@ -84,23 +84,15 @@ Note: right now the JavaScript files in `frontend/js/` call the live Render back
 
 ## 7. Run the unit tests (Jest)
 
-The team uses Jest. Each member's unit tests are on their own branch named `{name}_unittest`:
-
-| Member | Branch | Run from | Test files |
-|--------|--------|----------|------------|
-| Amarda | `Amarda_unittest` | `backend/` | `backend/tests/` |
-| Elyas | `Elyas_unittest` | `backend/` | `backend/tests/` |
-| Kayla | `kayla_unittest` | project root | `frontend/tests/` |
-| Ronald | `Ronald_unittest` | project root | `backend/__tests__/` |
-
-Switch to a branch, go to its "Run from" folder, then install and run:
+All of the team's unit tests are on `main`, in `backend/tests/`. One command runs every member's tests:
 
 ```bash
-git checkout Elyas_unittest
 cd backend
 npm install
-npx jest
+npm test
 ```
+
+On Windows PowerShell, use `npm.cmd install` and `npm.cmd test` if `npm` is blocked.
 
 To run only one test file and see every test name:
 
@@ -109,6 +101,8 @@ npx jest tests/getCourse.test.js --verbose
 ```
 
 The tests replace the server and database with fake (mocked) versions, so you do not need the backend running or a `.env` file to run them.
+
+The same tests run automatically on GitHub Actions (`.github/workflows/ci.yml`) on every pull request and every push to `main`. See the **Actions** tab for the latest run.
 
 ## Deployment
 
