@@ -709,7 +709,10 @@ router.post("/posts/:id/report", async (req, res) => {
       await client.query("ROLLBACK").catch(() => {});
     }
 
-    if (error.code === "23505") {
+    if (
+      error.code === "23505" &&
+      error.constraint === "unique_pending_post_reporter"
+    ) {
       return res.status(409).json({
         error: "You have already reported this post."
       });
@@ -750,6 +753,15 @@ router.post("/posts/:id/report", async (req, res) => {
       "Unable to save AI moderation result:",
       error.message
     );
+  }
+
+  const latestPost = await db.query(
+    "SELECT is_hidden FROM posts WHERE post_id = $1",
+    [postId]
+  );
+
+  if (latestPost.rows.length > 0) {
+    postHidden = latestPost.rows[0].is_hidden;
   }
 
   return res.status(201).json({

@@ -171,11 +171,11 @@ if (courseCode === "") {
                             <h4>Report Post</h4>
 
                             <form class="report-form">
-                                <label>
+                                <label for="report-reason-${p.post_id}">
                                     Reason for reporting:
                                 </label>
 
-                                <select class="report-reason-select" required style="width: 100%; padding: 6px; margin: 8px 0;">
+                                <select id="report-reason-${p.post_id}" class="report-reason-select" required style="width: 100%; padding: 6px; margin: 8px 0;">
                                     <option value="">-- Select a reason --</option>
                                     <option value="Spam or misleading">Spam or misleading</option>
                                     <option value="Harassment or hate speech">Harassment or hate speech</option>
@@ -349,9 +349,6 @@ if (courseCode === "") {
         const isOther = e.target.value === "Other";
 
         customTextarea.hidden = !isOther;
-        if (!isOther) {
-            customTextarea.value = "";
-        }
     });
 
 
@@ -627,10 +624,13 @@ if (courseCode === "") {
 
         if (submitButton.disabled) return;
 
+        let reportSubmitted = false;
+
         submitButton.disabled = true;
         cancelButton.disabled = true;
         reasonSelect.disabled = true;
         customReasonInput.disabled = true;
+        if (reportBtn) reportBtn.disabled = true;
 
         submitButton.textContent = "Submitting...";
 
@@ -667,6 +667,7 @@ if (courseCode === "") {
                     return;
                 }
 
+                reportSubmitted = true;
                 reportForm.reset();
                 customReasonInput.hidden = true;
 
@@ -687,9 +688,12 @@ if (courseCode === "") {
 
                 message.style.color = "red";
 
-                if (res.status === 409 && reportBtn) {
-                    reportBtn.disabled = true;
-                    reportBtn.textContent = "Reported";
+                if (res.status === 409) {
+                    reportSubmitted = true;
+                    if (reportBtn) {
+                        reportBtn.disabled = true;
+                        reportBtn.textContent = "Reported";
+                    }
                 }
             }
 
@@ -708,6 +712,9 @@ if (courseCode === "") {
             cancelButton.disabled = false;
             reasonSelect.disabled = false;
             customReasonInput.disabled = false;
+            if (reportBtn && !reportSubmitted) {
+                reportBtn.disabled = false;
+            }
 
             submitButton.textContent = "Submit Report";
         }
