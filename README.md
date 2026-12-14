@@ -2,7 +2,7 @@
 
 CSC 4110 Software Engineering, Section 005, Wayne State University, Fall 2026
 
-**Project status:** In development (Sprint 3)
+**Project status:** Sprint 3 complete (final review, December 2026)
 
 **Live site:** https://wsu-4110.github.io/Wayne-State-Course-Forum/frontend/pages/index.html
 
@@ -29,13 +29,19 @@ The Wayne State Course Forum is a web application that helps Wayne State Univers
 - **Comments:** users can comment on posts.
 - **Profiles:** each user has a profile page and can manage their bio, privacy settings, and course enrollments.
 
-**Planned (Sprint 3)**
+**Done (Sprint 3)**
 
-- Report posts, with admin roles to review reports
-- Filter, sort, and categorize posts
-- Rate course difficulty and show the ratings on the course page
-- Better loading, empty, and error states on the course page
-- Limit posting in graduate-level courses to students in that major
+- **Reporting:** logged-in users can report a post with a reason. A user cannot report the same post twice.
+- **Administrators:** admin roles and an admin dashboard to review reports, dismiss them, and hide or restore posts.
+- **AI-assisted moderation:** reported posts are checked by the OpenAI Moderation API, and the result is shown to admins as a suggestion. Admins make the final decision.
+- **Course page states:** clear loading, empty, error and "course not found" states on the course page, and a layout that works on phones.
+- **Testing and CI:** Jest unit tests from every member in `backend/tests/`, run automatically by GitHub Actions on every pull request.
+
+**Not finished / moved to the backlog**
+
+- Filter, sort and categorize posts
+- Rating course difficulty (in progress)
+- Limiting graduate-level course posts to students in that major (in progress)
 
 ## Technology stack
 
@@ -90,25 +96,15 @@ Then open `frontend/pages/index.html` with VS Code Live Server.
 
 ## Testing
 
-The team uses **Jest** for unit tests. Each member's tests are on their own branch:
-
-| Member | Branch | Run from | Test files |
-|--------|--------|----------|------------|
-| Amarda | `Amarda_unittest` | `backend/` | `backend/tests/` |
-| Elyas | `Elyas_unittest` | `backend/` | `backend/tests/` |
-| Kayla | `kayla_unittest` | project root | `frontend/tests/` |
-| Ronald | `Ronald_unittest` | project root | `backend/__tests__/` |
-
-Example:
+The team uses **Jest** for unit tests. Every member's tests are on `main` in `backend/tests/`, and one command runs them all:
 
 ```bash
-git checkout Elyas_unittest
 cd backend
 npm install
-npx jest
+npm test
 ```
 
-On Windows PowerShell, use `npx.cmd jest` if `npx` is blocked. More details are in [installation.md](installation.md#7-run-the-unit-tests-jest).
+GitHub Actions runs the same tests on every pull request and every push to `main` (`.github/workflows/ci.yml`). More details are in [installation.md](installation.md#7-run-the-unit-tests-jest).
 
 ## Deployment
 
