@@ -11,6 +11,14 @@ const ALLOWED_REPORT_REASONS = [
   "Other"
 ];
 
+const ALLOWED_TAGS = [
+  "Assignment Heavy",
+  "Project Heavy",
+  "Exam Heavy",
+  "Mixed Workload",
+  "Other"
+];
+
 const REPORT_HIDE_THRESHOLD = 3;
 
 function parseCourseCode(courseCode) {
@@ -80,33 +88,63 @@ async function getPostsByCourse(req, res) {
     });
   }
 
+  const rawTag = typeof req.query.tag === "string" ? req.query.tag.trim() : "";
+  let tagFilter = null;
+
+  if (rawTag && rawTag.toLowerCase() !== "all") {
+    const matchedTag = ALLOWED_TAGS.find(
+      (t) => t.toLowerCase() === rawTag.toLowerCase()
+    );
+    if (!matchedTag) {
+      return res.status(400).json({
+        error: `Invalid tag filter. Allowed tags: ${ALLOWED_TAGS.join(", ")}.`
+      });
+    }
+    tagFilter = matchedTag;
+  }
+
+  const rawSort = typeof req.query.sort === "string" ? req.query.sort.trim().toLowerCase() : "newest";
+  const allowedSorts = ["newest", "oldest", "most_commented"];
+  if (!allowedSorts.includes(rawSort)) {
+    return res.status(400).json({
+      error: "Invalid sort option. Allowed values: newest, oldest, most_commented."
+    });
+  }
+
   try {
-    const query = userId
-      ? `
-      SELECT
-        p.post_id,
-        p.user_id,
-        p.title,
-        p.content,
-        p.tag,
-        p.created_at,
-        p.updated_at,
-        u.email AS author_email,
+    const queryParams = [parsed.subject, parsed.courseNumber];
+    const whereClauses = [
+      "c.subject = $1",
+      "c.course_number = $2",
+      "p.is_hidden = FALSE"
+    ];
+
+    let hasReportedSelect = "FALSE AS has_reported";
+    if (userId) {
+      queryParams.push(userId);
+      hasReportedSelect = `
         EXISTS (
           SELECT 1 FROM reports r
           WHERE r.post_id = p.post_id
-            AND r.reported_by = $3
+            AND r.reported_by = $${queryParams.length}
             AND r.status = 'pending'
         ) AS has_reported
-      FROM posts p
-      JOIN courses c ON p.course_id = c.course_id
-      JOIN users u ON p.user_id = u.user_id
-      WHERE c.subject = $1
-        AND c.course_number = $2
-        AND p.is_hidden = FALSE
-      ORDER BY p.created_at DESC;
-    `
-      : `
+      `;
+    }
+
+    if (tagFilter) {
+      queryParams.push(tagFilter);
+      whereClauses.push(`p.tag = $${queryParams.length}`);
+    }
+
+    let orderByClause = "ORDER BY p.created_at DESC";
+    if (rawSort === "oldest") {
+      orderByClause = "ORDER BY p.created_at ASC";
+    } else if (rawSort === "most_commented") {
+      orderByClause = "ORDER BY comment_count DESC, p.created_at DESC";
+    }
+
+    const query = `
       SELECT
         p.post_id,
         p.user_id,
@@ -116,19 +154,19 @@ async function getPostsByCourse(req, res) {
         p.created_at,
         p.updated_at,
         u.email AS author_email,
-        FALSE AS has_reported
+        COALESCE(cc.comment_count, 0)::int AS comment_count,
+        ${hasReportedSelect}
       FROM posts p
       JOIN courses c ON p.course_id = c.course_id
       JOIN users u ON p.user_id = u.user_id
-      WHERE c.subject = $1
-        AND c.course_number = $2
-        AND p.is_hidden = FALSE
-      ORDER BY p.created_at DESC;
+      LEFT JOIN (
+        SELECT post_id, COUNT(*)::int AS comment_count
+        FROM comments
+        GROUP BY post_id
+      ) cc ON cc.post_id = p.post_id
+      WHERE ${whereClauses.join("\n        AND ")}
+      ${orderByClause};
     `;
-
-    const queryParams = userId
-      ? [parsed.subject, parsed.courseNumber, userId]
-      : [parsed.subject, parsed.courseNumber];
 
     const result = await db.query(query, queryParams);
 
@@ -168,6 +206,12 @@ async function createPost(req, res) {
   if (!title || !content || !tag) {
     return res.status(400).json({
       error: "Title, content, and tag are required."
+    });
+  }
+
+  if (!ALLOWED_TAGS.includes(tag.trim())) {
+    return res.status(400).json({
+      error: `Invalid tag. Allowed tags: ${ALLOWED_TAGS.join(", ")}.`
     });
   }
 
@@ -243,6 +287,12 @@ async function updatePost(req, res) {
   ) {
     return res.status(400).json({
       error: "Title, content, and tag are required."
+    });
+  }
+
+  if (!ALLOWED_TAGS.includes(tag.trim())) {
+    return res.status(400).json({
+      error: `Invalid tag. Allowed tags: ${ALLOWED_TAGS.join(", ")}.`
     });
   }
 

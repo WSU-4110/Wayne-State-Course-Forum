@@ -9,6 +9,17 @@ const API_BASE = "https://wayne-state-course-forum.onrender.com/api";
 const list = document.getElementById("post-list");
 const form = document.getElementById("post-form");
 
+const ALLOWED_TAGS = [
+  "Assignment Heavy",
+  "Project Heavy",
+  "Exam Heavy",
+  "Mixed Workload",
+  "Other"
+];
+
+const tagFilterSelect = document.getElementById("tag-filter");
+const sortPostsSelect = document.getElementById("sort-posts");
+
 if (courseCode === "") {
     // No course in the link.
     document.getElementById("course-info").hidden = true;
@@ -87,8 +98,17 @@ if (courseCode === "") {
 
     async function loadPosts() {
         try {
+            const queryParams = new URLSearchParams({ course: courseCode });
+
+            if (tagFilterSelect && tagFilterSelect.value && tagFilterSelect.value !== "all") {
+                queryParams.set("tag", tagFilterSelect.value);
+            }
+            if (sortPostsSelect && sortPostsSelect.value) {
+                queryParams.set("sort", sortPostsSelect.value);
+            }
+            
             const res = await fetch(
-                `${API_BASE}/posts?course=${encodeURIComponent(courseCode)}`,
+                `${API_BASE}/posts?${queryParams.toString()}`,
                 { credentials: "include" }
             );
 
@@ -97,6 +117,12 @@ if (courseCode === "") {
             }
 
             const posts = await res.json();
+
+            if (posts.length === 0) {
+                list.innerHTML =
+                    "<li style='list-style: none; padding: 12px;'>No posts found matching the selected filter.</li>";
+                return;
+            }
 
             list.innerHTML = posts.map(p => {
 
@@ -220,17 +246,20 @@ if (courseCode === "") {
 
                         <!-- Edit Post Form -->
 
-                        <div class="post-edit-form" hidden>
+                       <div class="post-edit-form" hidden>
 
                             <input type="text"
                                 class="edit-title"
                                 value="${escapeHtml(p.title)}"
                                 required />
 
-                            <input type="text"
-                                class="edit-tag"
-                                value="${escapeHtml(p.tag)}"
-                                required />
+                            <select class="edit-tag" required>
+                                ${ALLOWED_TAGS.map(t => `
+                                    <option value="${escapeHtml(t)}" ${p.tag === t ? "selected" : ""}>
+                                        ${escapeHtml(t)}
+                                    </option>
+                                `).join("")}
+                            </select>
 
                             <textarea
                                 class="edit-content"
@@ -845,7 +874,13 @@ if (courseCode === "") {
     async function init() {
 
         await loadCurrentUser();
-
+        
+        if (tagFilterSelect) {
+        tagFilterSelect.addEventListener("change", () => loadPosts());
+        }
+        if (sortPostsSelect) {
+        sortPostsSelect.addEventListener("change", () => loadPosts());
+        }
         loadPosts();
 
         loadCourseInfo();
