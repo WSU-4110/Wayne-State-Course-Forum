@@ -9,7 +9,7 @@ const {
     displayCourses,
     displayEnrollments,
     setupEnrollmentToggle
-} = require("../js/profile");
+} = require("../../frontend/js/profile");
 
 describe("loadProfile", () => {
 
