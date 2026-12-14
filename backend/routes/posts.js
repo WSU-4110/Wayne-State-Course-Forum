@@ -1,7 +1,7 @@
-
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { moderatePost } = require('../services/aiModeration');
 
 function parseCourseCode(courseCode) {
   if (typeof courseCode !== "string") return null;
@@ -70,7 +70,7 @@ router.get("/posts", async (req, res) => {
   }
 
   try {
-    // Sprint 3: Exclude hidden posts
+    // Exclude hidden posts.
     const query = `
       SELECT
         p.post_id,
@@ -113,7 +113,7 @@ router.post("/posts", async (req, res) => {
   const userId = req.session.userId;
   const parsed = parseCourseCode(courseCode);
 
-  // Only logged-in users can create posts
+  // Only logged-in users can create posts.
   if (!userId) {
     return res.status(401).json({
       error: "You must be logged in to create a post."
@@ -146,7 +146,7 @@ router.post("/posts", async (req, res) => {
 
     const courseId = courseLookup.rows[0].course_id;
 
-    // New posts are visible by default
+    // New posts are visible and start at content version 1.
     const insertQuery = `
       INSERT INTO posts (title, content, tag, course_id, user_id)
       VALUES ($1, $2, $3, $4, $5)
@@ -176,7 +176,7 @@ router.post("/posts", async (req, res) => {
 // PATCH /posts/:id
 router.patch("/posts/:id", async (req, res) => {
   const postId = req.params.id;
-  const { title, content, tag } = req.body;
+  const { title, content, tag } = req.body || {};
   const userId = req.session.userId;
 
   if (!userId) {
@@ -185,48 +185,121 @@ router.patch("/posts/:id", async (req, res) => {
     });
   }
 
-  if (!title?.trim() || !content?.trim() || !tag?.trim()) {
+  if (!/^\d+$/.test(postId) ||
+      Number(postId) <= 0 ||
+      Number(postId) > 2147483647) {
+    return res.status(400).json({
+      error: "Invalid post ID."
+    });
+  }
+
+  if (
+    typeof title !== "string" ||
+    typeof content !== "string" ||
+    typeof tag !== "string" ||
+    !title.trim() ||
+    !content.trim() ||
+    !tag.trim()
+  ) {
     return res.status(400).json({
       error: "Title, content, and tag are required."
     });
   }
 
+  let client;
+
   try {
-    // Sprint 3: Prevent editing hidden posts
-    const updateQuery = `
-      UPDATE posts
-      SET title = $1,
-          content = $2,
-          tag = $3,
-          updated_at = CURRENT_TIMESTAMP
-      WHERE post_id = $4
-        AND user_id = $5
+    client = await db.connect();
+
+    await client.query("BEGIN");
+
+    // Retrieve and lock the existing visible post.
+    const existingPost = await client.query(`
+      SELECT post_id, title, content, content_version
+      FROM posts
+      WHERE post_id = $1
+        AND user_id = $2
         AND is_hidden = FALSE
-      RETURNING *;
-    `;
+      FOR UPDATE
+    `, [postId, userId]);
 
-    const result = await db.query(updateQuery, [
-      title.trim(),
-      content.trim(),
-      tag.trim(),
-      postId,
-      userId
-    ]);
+    if (existingPost.rows.length === 0) {
+      await client.query("ROLLBACK");
 
-    if (result.rows.length === 0) {
       return res.status(404).json({
         error: "Post not found or you do not have permission to edit it."
       });
     }
 
-    res.status(200).json(result.rows[0]);
+    const oldPost = existingPost.rows[0];
+
+    // Determine whether the analyzed content has changed.
+    const contentChanged =
+      oldPost.title !== title.trim() ||
+      oldPost.content !== content.trim();
+
+    // Update the post and increment its content version
+    // only when the title or content changes.
+    const result = await client.query(`
+      UPDATE posts
+      SET title = $1,
+          content = $2,
+          tag = $3,
+          content_version = content_version +
+            CASE
+              WHEN $6::boolean THEN 1
+              ELSE 0
+            END,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE post_id = $4
+        AND user_id = $5
+        AND is_hidden = FALSE
+      RETURNING *
+    `, [
+      title.trim(),
+      content.trim(),
+      tag.trim(),
+      postId,
+      userId,
+      contentChanged
+    ]);
+
+    // Reset outdated AI moderation results.
+    if (contentChanged) {
+      await client.query(`
+        UPDATE reports
+        SET ai_status = 'pending',
+            ai_flagged = NULL,
+            ai_categories = NULL,
+            ai_category_scores = NULL,
+            ai_model = NULL,
+            ai_analyzed_at = NULL,
+            ai_content_version = NULL
+        WHERE post_id = $1
+      `, [postId]);
+    }
+
+    await client.query("COMMIT");
+
+    return res.status(200).json(result.rows[0]);
 
   } catch (error) {
+
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
     console.error("Error updating post:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: "Internal server error."
     });
+
+  } finally {
+
+    if (client) {
+      client.release();
+    }
   }
 });
 
@@ -243,7 +316,7 @@ router.delete("/posts/:id", async (req, res) => {
   }
 
   try {
-    // Sprint 3: Preserve hidden posts for moderation
+    // Preserve hidden posts for moderation.
     const result = await db.query(
       `DELETE FROM posts
        WHERE post_id = $1
@@ -279,7 +352,7 @@ router.get("/posts/:id/comments", async (req, res) => {
   const postId = req.params.id;
 
   try {
-    // Sprint 3: Exclude comments belonging to hidden posts
+    // Exclude comments belonging to hidden posts.
     const result = await db.query(
       `SELECT
          c.comment_id,
@@ -328,7 +401,7 @@ router.post("/posts/:id/comments", async (req, res) => {
   }
 
   try {
-    // Sprint 3: Only allow comments on visible posts
+    // Only allow comments on visible posts.
     const insertResult = await db.query(
       `INSERT INTO comments (post_id, user_id, content)
        SELECT p.post_id, $2, $3
@@ -371,5 +444,275 @@ router.post("/posts/:id/comments", async (req, res) => {
     });
   }
 });
+
+
+/*-------------------- AI MODERATION RESULTS --------------------*/
+
+// Save AI results only if the analyzed content version
+// still matches the current version of the post.
+async function saveModerationResult(post, reportId, moderation) {
+  let client;
+
+  try {
+    client = await db.connect();
+
+    await client.query("BEGIN");
+
+    // Lock the post before checking its content version.
+    const currentPost = await client.query(`
+      SELECT content_version
+      FROM posts
+      WHERE post_id = $1
+      FOR UPDATE
+    `, [post.post_id]);
+
+    // The post was deleted or edited during AI analysis.
+    if (
+      currentPost.rows.length === 0 ||
+      currentPost.rows[0].content_version !== post.content_version
+    ) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+
+    let result;
+
+    if (moderation) {
+
+      // Save successful AI moderation results.
+      result = await client.query(`
+        UPDATE reports
+        SET ai_status = 'completed',
+            ai_flagged = $1,
+            ai_categories = $2::jsonb,
+            ai_category_scores = $3::jsonb,
+            ai_model = $4,
+            ai_analyzed_at = $5,
+            ai_content_version = $6
+        WHERE report_id = $7
+          AND post_id = $8
+          AND ai_status = 'pending'
+        RETURNING report_id
+      `, [
+        moderation.flagged,
+        JSON.stringify(moderation.categories),
+        JSON.stringify(moderation.category_scores),
+        moderation.model,
+        moderation.analyzed_at,
+        post.content_version,
+        reportId,
+        post.post_id
+      ]);
+
+    } else {
+
+      // Record a failed AI request only if the post
+      // has not changed since analysis began.
+      result = await client.query(`
+        UPDATE reports
+        SET ai_status = 'failed',
+            ai_flagged = NULL,
+            ai_categories = NULL,
+            ai_category_scores = NULL,
+            ai_model = NULL,
+            ai_analyzed_at = NULL,
+            ai_content_version = NULL
+        WHERE report_id = $1
+          AND post_id = $2
+          AND ai_status = 'pending'
+        RETURNING report_id
+      `, [
+        reportId,
+        post.post_id
+      ]);
+    }
+
+    await client.query("COMMIT");
+
+    return result.rowCount > 0;
+
+  } catch (error) {
+
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
+    throw error;
+
+  } finally {
+
+    if (client) {
+      client.release();
+    }
+  }
+}
+
+
+/*-------------------- REPORT POST --------------------*/
+
+// POST /posts/:id/report
+router.post("/posts/:id/report", async (req, res) => {
+  const postId = req.params.id;
+  const userId = req.session.userId;
+  const { reason } = req.body || {};
+
+  // Only logged-in users can report posts.
+  if (!userId) {
+    return res.status(401).json({
+      error: "You must be logged in to report a post."
+    });
+  }
+
+  // Validate the post ID.
+  if (!/^\d+$/.test(postId) ||
+      Number(postId) <= 0 ||
+      Number(postId) > 2147483647) {
+    return res.status(400).json({
+      error: "Invalid post ID."
+    });
+  }
+
+  // Validate the report reason.
+  if (typeof reason !== "string" ||
+      !reason.trim() ||
+      reason.trim().length > 1000) {
+    return res.status(400).json({
+      error: "A report reason of 1 to 1000 characters is required."
+    });
+  }
+
+  let client;
+  let post;
+  let report;
+
+  try {
+    client = await db.connect();
+
+    await client.query("BEGIN");
+
+    // Retrieve and lock the visible post.
+    // Include its current content version.
+    const postResult = await client.query(`
+      SELECT
+        post_id,
+        title,
+        content,
+        content_version
+      FROM posts
+      WHERE post_id = $1
+        AND is_hidden = FALSE
+      FOR UPDATE
+    `, [postId]);
+
+    if (postResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(404).json({
+        error: "Post not found or unavailable."
+      });
+    }
+
+    post = postResult.rows[0];
+
+    // Prevent duplicate pending reports.
+    const existingReport = await client.query(`
+      SELECT report_id
+      FROM reports
+      WHERE post_id = $1
+        AND reported_by = $2
+        AND status = 'pending'
+    `, [postId, userId]);
+
+    if (existingReport.rows.length > 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        error: "You have already reported this post."
+      });
+    }
+
+    // Save the report before performing AI analysis.
+    const reportResult = await client.query(`
+      INSERT INTO reports (
+        post_id,
+        reported_by,
+        reason,
+        status,
+        ai_status
+      )
+      VALUES ($1, $2, $3, 'pending', 'pending')
+      RETURNING report_id, status
+    `, [
+      postId,
+      userId,
+      reason.trim()
+    ]);
+
+    report = reportResult.rows[0];
+
+    await client.query("COMMIT");
+
+  } catch (error) {
+
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
+
+    console.error("Error submitting report:", error);
+
+    return res.status(500).json({
+      error: "Unable to submit report."
+    });
+
+  } finally {
+
+    if (client) {
+      client.release();
+    }
+  }
+
+  // Perform AI moderation after saving the report.
+  // Do not hold a database lock during the external API request.
+  let moderation = null;
+
+  try {
+
+    moderation = await moderatePost(
+      post.title,
+      post.content
+    );
+
+  } catch (error) {
+
+    console.error("AI moderation failed:", error.message);
+  }
+
+  try {
+
+    // Save the result only if the content version
+    // has not changed during AI analysis.
+    await saveModerationResult(
+      post,
+      report.report_id,
+      moderation
+    );
+
+  } catch (error) {
+
+    // Preserve the original report even if saving
+    // the AI moderation result fails.
+    console.error(
+      "Unable to save AI moderation result:",
+      error.message
+    );
+  }
+
+  return res.status(201).json({
+    message: "Post reported successfully.",
+    report_id: report.report_id,
+    status: report.status
+  });
+});
+
 
 module.exports = router;

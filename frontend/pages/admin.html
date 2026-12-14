@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Administrator Dashboard | WSU Course Forum</title>
+
+    <link rel="stylesheet" href="../css/style.css">
+
+    <style>
+        .admin-container {
+            max-width: 1100px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+
+        .admin-header {
+            background-color: #0c5449;
+            color: white;
+            padding: 25px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+        }
+
+        .admin-header h1 {
+            margin-top: 0;
+        }
+
+        .admin-header a {
+            color: #ffcc33;
+        }
+
+        .admin-stats {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card {
+            background-color: #f5f5f5;
+            color: #222;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .stat-card h2 {
+            color: #0c5449;
+            font-size: 30px;
+            margin: 10px 0;
+        }
+
+        .admin-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .admin-controls select {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        .report-card {
+            background-color: white;
+            color: #222;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .report-card h3 {
+            color: #0c5449;
+            overflow-wrap: anywhere;
+        }
+
+        .report-card p {
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+
+        .report-meta {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .reported-content {
+            background-color: #f5f5f5;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+        }
+
+        .ai-result {
+            background-color: #eef5f3;
+            border-left: 4px solid #0c5449;
+            padding: 15px;
+            margin: 15px 0;
+        }
+
+        .ai-flagged {
+            color: #a12622;
+            font-weight: bold;
+        }
+
+        .ai-not-flagged {
+            color: #176b35;
+            font-weight: bold;
+        }
+
+        .ai-unavailable {
+            color: #805500;
+            font-weight: bold;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .status-pending {
+            background-color: #fff3cd;
+            color: #664d03;
+        }
+
+        .status-dismissed {
+            background-color: #e2e3e5;
+            color: #41464b;
+        }
+
+        .status-resolved {
+            background-color: #d1e7dd;
+            color: #0f5132;
+        }
+
+        .report-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .admin-btn {
+            border: none;
+            border-radius: 5px;
+            padding: 10px 15px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .admin-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-ai {
+            background-color: #0c5449;
+            color: white;
+        }
+
+        .btn-dismiss {
+            background-color: #6c757d;
+            color: white;
+        }
+
+        .btn-hide {
+            background-color: #b02a37;
+            color: white;
+        }
+
+        .btn-restore {
+            background-color: #198754;
+            color: white;
+        }
+
+        .admin-message {
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 5px;
+        }
+
+        .message-success {
+            background-color: #d1e7dd;
+            color: #0f5132;
+        }
+
+        .message-error {
+            background-color: #f8d7da;
+            color: #842029;
+        }
+
+        .admin-container [hidden] {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="admin-container">
+
+        <header class="admin-header">
+
+            <h1>Administrator Dashboard</h1>
+
+            <p>Wayne State Course Forum</p>
+
+            <p>
+                Review reported posts and AI moderation results.
+            </p>
+
+            <a href="index.html">Return to Homepage</a>
+
+        </header>
+
+
+        <!-- Administrator access verification -->
+
+        <section id="access-message" role="status">
+
+            <p>Verifying administrator access...</p>
+
+        </section>
+
+
+        <!-- Protected dashboard content -->
+
+        <section id="admin-dashboard" hidden>
+
+            <p id="admin-user"></p>
+
+
+            <!-- Report statistics -->
+
+            <div class="admin-stats">
+
+                <div class="stat-card">
+                    <p>Total Reports</p>
+                    <h2 id="total-reports">0</h2>
+                </div>
+
+                <div class="stat-card">
+                    <p>Pending Reports</p>
+                    <h2 id="pending-reports">0</h2>
+                </div>
+
+                <div class="stat-card">
+                    <p>AI-Flagged Reports</p>
+                    <h2 id="flagged-reports">0</h2>
+                </div>
+
+                <div class="stat-card">
+                    <p>Hidden Posts</p>
+                    <h2 id="hidden-posts">0</h2>
+                </div>
+
+            </div>
+
+
+            <!-- Report filters -->
+
+            <div class="admin-controls">
+
+                <label for="report-filter">
+                    Filter Reports:
+                </label>
+
+                <select id="report-filter">
+
+                    <option value="all">
+                        All Reports
+                    </option>
+
+                    <option value="pending">
+                        Pending Reports
+                    </option>
+
+                    <option value="dismissed">
+                        Dismissed Reports
+                    </option>
+
+                    <option value="resolved">
+                        Resolved Reports
+                    </option>
+
+                    <option value="flagged">
+                        AI-Flagged Reports
+                    </option>
+
+                    <option value="hidden">
+                        Hidden Posts
+                    </option>
+
+                </select>
+
+                <button type="button"
+                        id="refresh-reports"
+                        class="admin-btn btn-ai">
+
+                    Refresh Reports
+
+                </button>
+
+            </div>
+
+
+            <!-- AI moderation notice -->
+
+            <div class="ai-result">
+
+                <strong>AI-Assisted Moderation</strong>
+
+                <p>
+                    AI moderation identifies potentially harmful
+                    content. Results are advisory and may be
+                    inaccurate. Administrators are responsible
+                    for reviewing reports and making final
+                    moderation decisions.
+                </p>
+
+            </div>
+
+
+            <!-- Success and error messages -->
+
+            <div id="admin-message"
+                 class="admin-message"
+                 role="status"
+                 hidden>
+            </div>
+
+
+            <!-- Reports loaded dynamically -->
+
+            <h2>Reported Posts</h2>
+
+            <div id="reports-list">
+
+                <p>Loading reports...</p>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="../js/admin.js" defer></script>
+
+</body>
+</html>

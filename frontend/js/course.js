@@ -1,162 +1,380 @@
-// Read the course code from the link, e.g. course.html?course=CSC+4110 -> "CSC 4110"
+// Read the course code from the URL.
 const params = new URLSearchParams(window.location.search);
 const courseCode = (params.get("course") || "").trim().toUpperCase();
 
 // Base URL for the API
 const API_BASE = "https://wayne-state-course-forum.onrender.com/api";
 
-// Get references to the post list and form elements
+// Get references to the post list and form elements.
 const list = document.getElementById("post-list");
 const form = document.getElementById("post-form");
 
 if (courseCode === "") {
-    // No course in the link: hide the course parts and show "Course not found"
+    // No course in the link.
     document.getElementById("course-info").hidden = true;
     document.getElementById("posts").hidden = true;
     document.getElementById("not-found").hidden = false;
+
 } else {
-    // Put the course code on the page and in the browser tab
+
     document.getElementById("course-code").textContent = courseCode;
     document.getElementById("course-name").textContent = "Course name coming soon";
     document.title = courseCode + " | WSU Course Forum";
 
     let currentUserId = null;
 
+
+    /*-------------------- CURRENT USER --------------------*/
+
     async function loadCurrentUser() {
         try {
-            const res = await fetch("https://wayne-state-course-forum.onrender.com/api/auth/me", {
+            const res = await fetch(`${API_BASE}/auth/me`, {
                 credentials: "include"
             });
+
             if (res.ok) {
                 const data = await res.json();
                 currentUserId = data.user.user_id ?? data.user.id;
             }
+
         } catch (err) {
             console.error("Failed to load current user:", err);
         }
     }
 
-async function loadCourseInfo() {
-    try {
-        const res = await fetch(`https://wayne-state-course-forum.onrender.com/api/courses/${encodeURIComponent(courseCode)}`);
-        if (res.ok) {
-            const course = await res.json();
-            document.getElementById("course-name").textContent = course.course_name;
-        } else {
-            document.getElementById("course-name").textContent = "Course detail not found";
-        }
-    } catch (err) {
-        console.error("Failed to load course info:", err);
-        document.getElementById("course-name").textContent = "Error loading course info";
-    }
-}
 
-function escapeHtml(str) {
+    /*-------------------- COURSE INFORMATION --------------------*/
+
+    async function loadCourseInfo() {
+        try {
+            const res = await fetch(
+                `${API_BASE}/courses/${encodeURIComponent(courseCode)}`
+            );
+
+            if (res.ok) {
+                const course = await res.json();
+
+                document.getElementById("course-name").textContent =
+                    course.course_name;
+
+            } else {
+                document.getElementById("course-name").textContent =
+                    "Course detail not found";
+            }
+
+        } catch (err) {
+            console.error("Failed to load course info:", err);
+
+            document.getElementById("course-name").textContent =
+                "Error loading course info";
+        }
+    }
+
+
+    /*-------------------- ESCAPE HTML --------------------*/
+
+    function escapeHtml(str) {
         return String(str)
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
     }
 
-// Load posts for the course
-async function loadPosts() {
-    try {
-        const res = await fetch(`https://wayne-state-course-forum.onrender.com/api/posts?course=${encodeURIComponent(courseCode)}`); 
-        const posts = await res.json();
-        list.innerHTML = posts.map(p => {
-                const isAuthor = currentUserId && p.user_id === currentUserId;
-                const isEdited = p.updated_at && new Date(p.updated_at) > new Date(p.created_at);
+
+    /*-------------------- LOAD POSTS --------------------*/
+
+    async function loadPosts() {
+        try {
+            const res = await fetch(
+                `${API_BASE}/posts?course=${encodeURIComponent(courseCode)}`
+            );
+
+            if (!res.ok) {
+                throw new Error("Failed to retrieve posts.");
+            }
+
+            const posts = await res.json();
+
+            list.innerHTML = posts.map(p => {
+
+                const isAuthor =
+                    currentUserId && p.user_id === currentUserId;
+
+                const isEdited =
+                    p.updated_at &&
+                    new Date(p.updated_at) > new Date(p.created_at);
 
                 return `
-                    <li data-post-id="${p.post_id}" style="border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; list-style: none;">
+                    <li data-post-id="${p.post_id}"
+                        style="border: 1px solid #ccc;
+                               padding: 10px;
+                               margin-bottom: 10px;
+                               list-style: none;">
+
                         <div class="post-view">
-                            <b>[${escapeHtml(p.tag)}] ${escapeHtml(p.title)}</b>
+
+                            <b>[${escapeHtml(p.tag)}]
+                                ${escapeHtml(p.title)}</b>
+
                             <p>${escapeHtml(p.content)}</p>
+
                             <small>
-                                ${escapeHtml(p.author_email)} • 
+                                ${escapeHtml(p.author_email)} •
                                 ${new Date(p.created_at).toLocaleDateString()}
                                 ${isEdited ? " (edited)" : ""}
                             </small>
+
                             <div style="margin-top: 8px;">
-                                <button type="button" class="toggle-comments-btn">Comments</button>
-                                ${isAuthor ? `<button type="button" class="edit-btn">Edit</button>` : ""}
-                                ${isAuthor ? `<button type="button" class="delete-btn">Delete</button>` : ""}
+
+                                <button type="button"
+                                    class="toggle-comments-btn">
+                                    Comments
+                                </button>
+
+                                ${currentUserId ? `
+                                    <button type="button"
+                                        class="report-btn">
+                                        Report Post
+                                    </button>
+                                ` : ""}
+
+                                ${isAuthor ? `
+                                    <button type="button"
+                                        class="edit-btn">
+                                        Edit
+                                    </button>
+                                ` : ""}
+
+                                ${isAuthor ? `
+                                    <button type="button"
+                                        class="delete-btn">
+                                        Delete
+                                    </button>
+                                ` : ""}
+
                             </div>
                         </div>
 
-                        <div class="post-edit-form" hidden>
-                            <input type="text" class="edit-title" value="${escapeHtml(p.title)}" required />
-                            <input type="text" class="edit-tag" value="${escapeHtml(p.tag)}" required />
-                            <textarea class="edit-content" required>${escapeHtml(p.content)}</textarea>
-                            <button type="button" class="save-edit-btn">Save</button>
-                            <button type="button" class="cancel-edit-btn">Cancel</button>
-                        </div>
 
-                        <div class="comments-section" hidden style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #eee;">
-                            <ul class="comment-list" style="padding-left: 15px; margin-bottom: 10px;"></ul>
-                            <form class="comment-form">
-                                <input type="text" class="comment-input" placeholder="Write a comment..." required />
-                                <button type="submit">Comment</button>
+                        <!-- Report Post Form -->
+
+                        <div class="post-report-section"
+                             hidden
+                             style="margin-top: 12px;
+                                    padding: 12px;
+                                    border: 1px solid #ccc;">
+
+                            <h4>Report Post</h4>
+
+                            <form class="report-form">
+
+                                <label>
+                                    Please explain why you are
+                                    reporting this post.
+                                </label>
+
+                                <textarea
+                                    class="report-reason"
+                                    placeholder="Enter your reason for reporting..."
+                                    maxlength="1000"
+                                    rows="4"
+                                    aria-label="Reason for reporting"
+                                    required
+                                    style="width: 100%;
+                                           box-sizing: border-box;
+                                           margin: 8px 0;"
+                                ></textarea>
+
+                                <p style="font-size: 13px;">
+                                    Reported post content may be
+                                    analyzed by an external AI
+                                    moderation service and reviewed
+                                    by an administrator.
+                                </p>
+
+                                <button type="submit">
+                                    Submit Report
+                                </button>
+
+                                <button type="button"
+                                    class="cancel-report-btn">
+                                    Cancel
+                                </button>
+
+                                <p class="report-message"
+                                   role="status"></p>
+
                             </form>
                         </div>
+
+
+                        <!-- Edit Post Form -->
+
+                        <div class="post-edit-form" hidden>
+
+                            <input type="text"
+                                class="edit-title"
+                                value="${escapeHtml(p.title)}"
+                                required />
+
+                            <input type="text"
+                                class="edit-tag"
+                                value="${escapeHtml(p.tag)}"
+                                required />
+
+                            <textarea
+                                class="edit-content"
+                                required>${escapeHtml(p.content)}</textarea>
+
+                            <button type="button"
+                                class="save-edit-btn">
+                                Save
+                            </button>
+
+                            <button type="button"
+                                class="cancel-edit-btn">
+                                Cancel
+                            </button>
+
+                        </div>
+
+
+                        <!-- Comments Section -->
+
+                        <div class="comments-section"
+                             hidden
+                             style="margin-top: 12px;
+                                    padding-top: 10px;
+                                    border-top: 1px solid #eee;">
+
+                            <ul class="comment-list"
+                                style="padding-left: 15px;
+                                       margin-bottom: 10px;">
+                            </ul>
+
+                            <form class="comment-form">
+
+                                <input type="text"
+                                    class="comment-input"
+                                    placeholder="Write a comment..."
+                                    required />
+
+                                <button type="submit">
+                                    Comment
+                                </button>
+
+                            </form>
+
+                        </div>
+
                     </li>
                 `;
+
             }).join("");
+
         } catch (err) {
             console.error("Failed to load posts:", err);
-            list.innerHTML = "<li><p>Unable to load posts at this time.</p></li>";
+
+            list.innerHTML =
+                "<li><p>Unable to load posts at this time.</p></li>";
         }
     }
 
-// Load comments for a specific post
-async function loadComments(postId, commentListEl) {
+
+    /*-------------------- LOAD COMMENTS --------------------*/
+
+    async function loadComments(postId, commentListEl) {
+
         commentListEl.innerHTML = "<li>Loading comments...</li>";
+
         try {
-            const res = await fetch(`${API_BASE}/posts/${postId}/comments`);
-            if (!res.ok) throw new Error("Failed to fetch comments");
+            const res = await fetch(
+                `${API_BASE}/posts/${postId}/comments`
+            );
+
+            if (!res.ok) {
+                throw new Error("Failed to fetch comments");
+            }
+
             const comments = await res.json();
 
             if (comments.length === 0) {
-                commentListEl.innerHTML = "<li class='no-comments'>No comments yet.</li>";
+                commentListEl.innerHTML =
+                    "<li class='no-comments'>No comments yet.</li>";
+
                 return;
             }
 
             commentListEl.innerHTML = comments.map(c => `
                 <li style="margin-bottom: 6px; list-style: disc;">
-                    <small><strong>${escapeHtml(c.author_email)}</strong> (${new Date(c.created_at).toLocaleDateString()}):</small>
+
+                    <small>
+                        <strong>
+                            ${escapeHtml(c.author_email)}
+                        </strong>
+                        (${new Date(c.created_at).toLocaleDateString()}):
+                    </small>
+
                     <span>${escapeHtml(c.content)}</span>
+
                 </li>
             `).join("");
+
         } catch (err) {
             console.error("Error loading comments:", err);
-            commentListEl.innerHTML = "<li>Unable to load comments.</li>";
+
+            commentListEl.innerHTML =
+                "<li>Unable to load comments.</li>";
         }
     }
 
-list.addEventListener("click", async (e) => {
+
+    /*-------------------- POST BUTTON ACTIONS --------------------*/
+
+    list.addEventListener("click", async (e) => {
+
         const postItem = e.target.closest("li[data-post-id]");
+
         if (!postItem) return;
 
         const postId = postItem.dataset.postId;
         const viewDiv = postItem.querySelector(".post-view");
         const editDiv = postItem.querySelector(".post-edit-form");
 
+
+        // Open edit form.
+
         if (e.target.classList.contains("edit-btn")) {
             viewDiv.hidden = true;
             editDiv.hidden = false;
         }
 
+
+        // Cancel editing.
+
         if (e.target.classList.contains("cancel-edit-btn")) {
             editDiv.hidden = true;
             viewDiv.hidden = false;
         }
-        
-        //toggle save edit button
+
+
+        // Save edited post.
+
         if (e.target.classList.contains("save-edit-btn")) {
-            const title = postItem.querySelector(".edit-title").value.trim();
-            const tag = postItem.querySelector(".edit-tag").value.trim();
-            const content = postItem.querySelector(".edit-content").value.trim();
+
+            const title = postItem.querySelector(
+                ".edit-title"
+            ).value.trim();
+
+            const tag = postItem.querySelector(
+                ".edit-tag"
+            ).value.trim();
+
+            const content = postItem.querySelector(
+                ".edit-content"
+            ).value.trim();
 
             if (!title || !tag || !content) {
                 alert("Title, tag, and content cannot be empty.");
@@ -164,131 +382,400 @@ list.addEventListener("click", async (e) => {
             }
 
             try {
-                const res = await fetch(`https://wayne-state-course-forum.onrender.com/api/posts/${postId}`, {
-                    method: "PATCH",
-                    credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ title, tag, content })
-                });
+                const res = await fetch(
+                    `${API_BASE}/posts/${postId}`,
+                    {
+                        method: "PATCH",
+                        credentials: "include",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            title,
+                            tag,
+                            content
+                        })
+                    }
+                );
 
                 if (res.ok) {
                     await loadPosts();
+
                 } else {
                     const errData = await res.json();
-                    alert("Error: " + (errData.error || "Could not update post"));
+
+                    alert(
+                        "Error: " +
+                        (errData.error || "Could not update post")
+                    );
                 }
+
             } catch (err) {
                 console.error("Update failed:", err);
             }
         }
-        
-        //toggle delete button
+
+
+        // Delete post.
+
         if (e.target.classList.contains("delete-btn")) {
-            if (!confirm("Are you sure you want to delete this post?")) return;
+
+            if (!confirm("Are you sure you want to delete this post?")) {
+                return;
+            }
 
             try {
-                const res = await fetch(`${API_BASE}/posts/${postId}`, {
-                    method: "DELETE",
-                    credentials: "include"
-                });
+                const res = await fetch(
+                    `${API_BASE}/posts/${postId}`,
+                    {
+                        method: "DELETE",
+                        credentials: "include"
+                    }
+                );
 
                 if (res.ok) {
                     postItem.remove();
+
                 } else {
                     const errData = await res.json();
-                    alert("Error: " + (errData.error || "Could not delete post"));
+
+                    alert(
+                        "Error: " +
+                        (errData.error || "Could not delete post")
+                    );
                 }
+
             } catch (err) {
                 console.error("Delete failed:", err);
             }
         }
 
-        //toggle comments button
+
+        // Open or close comments.
+
         if (e.target.classList.contains("toggle-comments-btn")) {
-            const commentsSection = postItem.querySelector(".comments-section");
-            const commentListEl = postItem.querySelector(".comment-list");
+
+            const commentsSection = postItem.querySelector(
+                ".comments-section"
+            );
+
+            const commentListEl = postItem.querySelector(
+                ".comment-list"
+            );
 
             commentsSection.hidden = !commentsSection.hidden;
+
             if (!commentsSection.hidden) {
                 await loadComments(postId, commentListEl);
             }
         }
+
+
+        // Open or close the Report Post form.
+
+        if (e.target.classList.contains("report-btn")) {
+
+            const reportSection = postItem.querySelector(
+                ".post-report-section"
+            );
+
+            reportSection.hidden = !reportSection.hidden;
+
+            if (!reportSection.hidden) {
+                reportSection.querySelector(
+                    ".report-reason"
+                ).focus();
+            }
+        }
+
+
+        // Cancel report submission.
+
+        if (e.target.classList.contains("cancel-report-btn")) {
+
+            const reportSection = postItem.querySelector(
+                ".post-report-section"
+            );
+
+            const reportForm = reportSection.querySelector(
+                ".report-form"
+            );
+
+            const submitButton = reportForm.querySelector(
+                'button[type="submit"]'
+            );
+
+            if (submitButton.disabled) return;
+
+            reportSection.hidden = true;
+
+            reportForm.reset();
+
+            reportSection.querySelector(
+                ".report-message"
+            ).textContent = "";
+        }
     });
 
-//handle comment submission
-list.addEventListener("submit", async (e) => {
+
+    /*-------------------- REPORT SUBMISSION --------------------*/
+
+    list.addEventListener("submit", async (e) => {
+
+        if (!e.target.classList.contains("report-form")) return;
+
+        e.preventDefault();
+
+        const reportForm = e.target;
+
+        const postItem = reportForm.closest("li[data-post-id]");
+
+        const postId = postItem.dataset.postId;
+
+        const reasonInput = reportForm.querySelector(
+            ".report-reason"
+        );
+
+        const message = reportForm.querySelector(
+            ".report-message"
+        );
+
+        const submitButton = reportForm.querySelector(
+            'button[type="submit"]'
+        );
+
+        const cancelButton = reportForm.querySelector(
+            ".cancel-report-btn"
+        );
+
+        const reason = reasonInput.value.trim();
+
+
+        // Verify that the student is logged in.
+
+        if (!currentUserId) {
+            message.textContent =
+                "You must be logged in to report a post.";
+
+            message.style.color = "red";
+
+            return;
+        }
+
+
+        // Validate report reason.
+
+        if (!reason || reason.length > 1000) {
+
+            message.textContent =
+                "Please enter a valid report reason.";
+
+            message.style.color = "red";
+
+            return;
+        }
+
+
+        // Prevent multiple submissions.
+
+        if (submitButton.disabled) return;
+
+        submitButton.disabled = true;
+        cancelButton.disabled = true;
+        reasonInput.disabled = true;
+
+        submitButton.textContent = "Submitting...";
+
+        message.textContent = "Submitting your report...";
+        message.style.color = "inherit";
+
+
+        try {
+
+            // The backend saves the report and performs AI moderation.
+
+            const res = await fetch(
+                `${API_BASE}/posts/${postId}/report`,
+                {
+                    method: "POST",
+                    credentials: "include",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        reason
+                    })
+                }
+            );
+
+            const data = await res.json().catch(() => ({}));
+
+            if (res.ok) {
+
+                reportForm.reset();
+
+                message.textContent =
+                    "Post reported successfully. An administrator will review your report.";
+
+                message.style.color = "green";
+
+            } else {
+
+                message.textContent =
+                    data.error || "Unable to submit report.";
+
+                message.style.color = "red";
+            }
+
+        } catch (error) {
+
+            console.error("Report submission failed:", error);
+
+            message.textContent =
+                "Unable to submit report. Please try again.";
+
+            message.style.color = "red";
+
+        } finally {
+
+            submitButton.disabled = false;
+            cancelButton.disabled = false;
+            reasonInput.disabled = false;
+
+            submitButton.textContent = "Submit Report";
+        }
+    });
+
+
+    /*-------------------- COMMENT SUBMISSION --------------------*/
+
+    list.addEventListener("submit", async (e) => {
+
         if (!e.target.classList.contains("comment-form")) return;
+
         e.preventDefault();
 
         const postItem = e.target.closest("li[data-post-id]");
         const postId = postItem.dataset.postId;
+
         const input = e.target.querySelector(".comment-input");
+
         const content = input.value.trim();
+
         if (!content) return;
 
         try {
-            const res = await fetch(`${API_BASE}/posts/${postId}/comments`, {
-                method: "POST",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ content })
-            });
+            const res = await fetch(
+                `${API_BASE}/posts/${postId}/comments`,
+                {
+                    method: "POST",
+                    credentials: "include",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        content
+                    })
+                }
+            );
 
             if (res.ok) {
+
                 input.value = "";
-                const commentListEl = postItem.querySelector(".comment-list");
+
+                const commentListEl = postItem.querySelector(
+                    ".comment-list"
+                );
+
                 await loadComments(postId, commentListEl);
+
             } else {
+
                 const errData = await res.json();
-                alert("Error: " + (errData.error || "Could not post comment"));
+
+                alert(
+                    "Error: " +
+                    (errData.error || "Could not post comment")
+                );
             }
+
         } catch (err) {
             console.error("Comment submission failed:", err);
         }
     });
 
-// Handle new post submission
-if (form) {
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
 
-      const title = document.getElementById("post-title").value;
-      const tag = document.getElementById("post-tag").value;
-      const content = document.getElementById("post-content").value;
+    /*-------------------- CREATE NEW POST --------------------*/
 
-      try {
-        const res = await fetch("https://wayne-state-course-forum.onrender.com/api/posts", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            courseCode: courseCode,
-            title: title,
-            tag: tag,
-            content: content
-          })
+    if (form) {
+
+        form.addEventListener("submit", async (e) => {
+
+            e.preventDefault();
+
+            const title = document.getElementById(
+                "post-title"
+            ).value;
+
+            const tag = document.getElementById(
+                "post-tag"
+            ).value;
+
+            const content = document.getElementById(
+                "post-content"
+            ).value;
+
+            try {
+                const res = await fetch(
+                    `${API_BASE}/posts`,
+                    {
+                        method: "POST",
+                        credentials: "include",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            courseCode: courseCode,
+                            title: title,
+                            tag: tag,
+                            content: content
+                        })
+                    }
+                );
+
+                if (res.ok) {
+
+                    form.reset();
+
+                    await loadPosts();
+
+                } else {
+
+                    const errData = await res.json();
+
+                    alert(
+                        "Error: " +
+                        (errData.error || "Could not save post")
+                    );
+                }
+
+            } catch (err) {
+                console.error("Submission failed:", err);
+            }
         });
+    }
 
-        if (res.ok) {
-          form.reset();
-          await loadPosts();
-        } else {
-          const errData = await res.json();
-          alert("Error: " + (errData.error || "Could not save post"));
-        }
-      } catch (err) {
-        console.error("Submission failed:", err);
-      }
-    });
-  }
 
-  async function init() {
+    /*-------------------- INITIALIZE PAGE --------------------*/
+
+    async function init() {
+
         await loadCurrentUser();
+
         loadPosts();
+
         loadCourseInfo();
     }
 
-  init();
-
+    init();
 }
-
