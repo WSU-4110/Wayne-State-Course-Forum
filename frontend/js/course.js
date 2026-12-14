@@ -88,7 +88,8 @@ if (courseCode === "") {
     async function loadPosts() {
         try {
             const res = await fetch(
-                `${API_BASE}/posts?course=${encodeURIComponent(courseCode)}`
+                `${API_BASE}/posts?course=${encodeURIComponent(courseCode)}`,
+                { credentials: "include" }
             );
 
             if (!res.ok) {
@@ -133,13 +134,6 @@ if (courseCode === "") {
                                     Comments
                                 </button>
 
-                                ${currentUserId ? `
-                                    <button type="button"
-                                        class="report-btn">
-                                        Report Post
-                                    </button>
-                                ` : ""}
-
                                 ${isAuthor ? `
                                     <button type="button"
                                         class="edit-btn">
@@ -151,6 +145,14 @@ if (courseCode === "") {
                                     <button type="button"
                                         class="delete-btn">
                                         Delete
+                                    </button>
+                                ` : ""}
+
+                                ${currentUserId && !isAuthor ? `
+                                    <button type="button"
+                                        class="report-btn"
+                                        ${p.has_reported ? "disabled" : ""}>
+                                        ${p.has_reported ? "Reported" : "Report Post"}
                                     </button>
                                 ` : ""}
 
@@ -169,22 +171,29 @@ if (courseCode === "") {
                             <h4>Report Post</h4>
 
                             <form class="report-form">
-
                                 <label>
-                                    Please explain why you are
-                                    reporting this post.
+                                    Reason for reporting:
                                 </label>
 
+                                <select class="report-reason-select" required style="width: 100%; padding: 6px; margin: 8px 0;">
+                                    <option value="">-- Select a reason --</option>
+                                    <option value="Spam or misleading">Spam or misleading</option>
+                                    <option value="Harassment or hate speech">Harassment or hate speech</option>
+                                    <option value="Academic dishonesty">Academic dishonesty</option>
+                                    <option value="Off-topic or irrelevant">Off-topic or irrelevant</option>
+                                    <option value="Other">Other</option>
+                                </select>
+
                                 <textarea
-                                    class="report-reason"
-                                    placeholder="Enter your reason for reporting..."
+                                    class="report-custom-reason"
+                                    placeholder="Please explain why you are reporting this post..."
                                     maxlength="1000"
                                     rows="4"
-                                    aria-label="Reason for reporting"
-                                    required
+                                    aria-label="Custom reason for reporting"
+                                    hidden
                                     style="width: 100%;
-                                           box-sizing: border-box;
-                                           margin: 8px 0;"
+                                        box-sizing: border-box;
+                                        margin: 8px 0;"
                                 ></textarea>
 
                                 <p style="font-size: 13px;">
@@ -204,8 +213,7 @@ if (courseCode === "") {
                                 </button>
 
                                 <p class="report-message"
-                                   role="status"></p>
-
+                                role="status"></p>
                             </form>
                         </div>
 
@@ -329,6 +337,22 @@ if (courseCode === "") {
                 "<li>Unable to load comments.</li>";
         }
     }
+
+
+/*-------------------- REPORT REASON SELECT --------------------*/
+
+    list.addEventListener("change", (e) => {
+        if (!e.target.classList.contains("report-reason-select")) return;
+
+        const postItem = e.target.closest("li[data-post-id]");
+        const customTextarea = postItem.querySelector(".report-custom-reason");
+        const isOther = e.target.value === "Other";
+
+        customTextarea.hidden = !isOther;
+        if (!isOther) {
+            customTextarea.value = "";
+        }
+    });
 
 
     /*-------------------- POST BUTTON ACTIONS --------------------*/
@@ -483,7 +507,7 @@ if (courseCode === "") {
 
             if (!reportSection.hidden) {
                 reportSection.querySelector(
-                    ".report-reason"
+                    ".report-reason-select"
                 ).focus();
             }
         }
@@ -501,6 +525,10 @@ if (courseCode === "") {
                 ".report-form"
             );
 
+            const customTextarea = reportForm.querySelector(
+                ".report-custom-reason"
+            );
+
             const submitButton = reportForm.querySelector(
                 'button[type="submit"]'
             );
@@ -510,6 +538,8 @@ if (courseCode === "") {
             reportSection.hidden = true;
 
             reportForm.reset();
+
+            customTextarea.hidden = true;
 
             reportSection.querySelector(
                 ".report-message"
@@ -532,8 +562,16 @@ if (courseCode === "") {
 
         const postId = postItem.dataset.postId;
 
-        const reasonInput = reportForm.querySelector(
-            ".report-reason"
+        const reasonSelect = reportForm.querySelector(
+            ".report-reason-select"
+        );
+
+        const customReasonInput = reportForm.querySelector(
+            ".report-custom-reason"
+        );
+
+        const reportBtn = postItem.querySelector(
+            ".report-btn"
         );
 
         const message = reportForm.querySelector(
@@ -548,7 +586,8 @@ if (courseCode === "") {
             ".cancel-report-btn"
         );
 
-        const reason = reasonInput.value.trim();
+        const reason = reasonSelect.value;
+        const customReason = customReasonInput.value.trim();
 
 
         // Verify that the student is logged in.
@@ -563,12 +602,20 @@ if (courseCode === "") {
         }
 
 
-        // Validate report reason.
+        // Validate report reason (#14).
 
-        if (!reason || reason.length > 1000) {
-
+        if (!reason) {
             message.textContent =
-                "Please enter a valid report reason.";
+                "Please select a report reason.";
+
+            message.style.color = "red";
+
+            return;
+        }
+
+        if (reason === "Other" && (!customReason || customReason.length > 1000)) {
+            message.textContent =
+                "Please enter an explanation of 1 to 1000 characters when selecting 'Other'.";
 
             message.style.color = "red";
 
@@ -582,7 +629,8 @@ if (courseCode === "") {
 
         submitButton.disabled = true;
         cancelButton.disabled = true;
-        reasonInput.disabled = true;
+        reasonSelect.disabled = true;
+        customReasonInput.disabled = true;
 
         submitButton.textContent = "Submitting...";
 
@@ -592,7 +640,7 @@ if (courseCode === "") {
 
         try {
 
-            // The backend saves the report and performs AI moderation.
+            // The backend saves the report, checks visibility rules, and performs AI moderation.
 
             const res = await fetch(
                 `${API_BASE}/posts/${postId}/report`,
@@ -603,7 +651,8 @@ if (courseCode === "") {
                         "Content-Type": "application/json"
                     },
                     body: JSON.stringify({
-                        reason
+                        reason,
+                        customReason
                     })
                 }
             );
@@ -612,12 +661,24 @@ if (courseCode === "") {
 
             if (res.ok) {
 
+                if (data.postHidden) {
+                    alert("Post reported and hidden from view after reaching the report threshold.");
+                    postItem.remove();
+                    return;
+                }
+
                 reportForm.reset();
+                customReasonInput.hidden = true;
 
                 message.textContent =
                     "Post reported successfully. An administrator will review your report.";
 
                 message.style.color = "green";
+
+                if (reportBtn) {
+                    reportBtn.disabled = true;
+                    reportBtn.textContent = "Reported";
+                }
 
             } else {
 
@@ -625,6 +686,11 @@ if (courseCode === "") {
                     data.error || "Unable to submit report.";
 
                 message.style.color = "red";
+
+                if (res.status === 409 && reportBtn) {
+                    reportBtn.disabled = true;
+                    reportBtn.textContent = "Reported";
+                }
             }
 
         } catch (error) {
@@ -640,7 +706,8 @@ if (courseCode === "") {
 
             submitButton.disabled = false;
             cancelButton.disabled = false;
-            reasonInput.disabled = false;
+            reasonSelect.disabled = false;
+            customReasonInput.disabled = false;
 
             submitButton.textContent = "Submit Report";
         }
