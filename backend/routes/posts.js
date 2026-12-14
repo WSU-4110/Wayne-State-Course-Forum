@@ -88,7 +88,15 @@ async function getPostsByCourse(req, res) {
     });
   }
 
-  const rawTag = typeof req.query.tag === "string" ? req.query.tag.trim() : "";
+  // 1. Check if the parameter was provided at all
+  if (req.query.tag !== undefined) {
+    // 2. Reject non-strings (e.g., arrays/objects from query parser) or empty strings
+    if (typeof req.query.tag !== "string" || req.query.tag.trim() === "") {
+      return res.status(400).json({ error: "Invalid tag parameter. Expected a non-empty string." });
+    }
+  }
+
+const rawTag = req.query.tag ? req.query.tag.trim() : null;
   let tagFilter = null;
 
   if (rawTag && rawTag.toLowerCase() !== "all") {
