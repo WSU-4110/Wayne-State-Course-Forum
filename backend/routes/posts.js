@@ -687,13 +687,13 @@ router.post("/posts/:id/report", async (req, res) => {
 
     // Auto-hide post once pending reports reach threshold 
     const countResult = await client.query(`
-      SELECT COUNT(*)::int AS pending_count
+      SELECT COUNT(DISTINCT reported_by)::int AS pending_count
       FROM reports
       WHERE post_id = $1
         AND status = 'pending'
     `, [postId]);
 
-    if (countResult.rows[0].pending_count >= REPORT_HIDE_THRESHOLD) {
+    if (countResult.rows[0].pending_count === REPORT_HIDE_THRESHOLD) {
       await client.query(`
         UPDATE posts
         SET is_hidden = TRUE
