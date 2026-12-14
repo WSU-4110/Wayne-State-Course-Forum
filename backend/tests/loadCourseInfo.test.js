@@ -34,6 +34,7 @@ describe("loadCourseInfo()", () => {
 
         loadCourseInfo = window.eval(
             '(function() {' +
+            'const API_BASE = "https://wayne-state-course-forum.onrender.com/api";\n' +
             'const courseCode = "CSC 4110";\n' +
             functionCode +
             '\nreturn loadCourseInfo;\n})()'
