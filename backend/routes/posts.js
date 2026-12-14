@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { moderatePost } = require('../services/aiModeration');
+const { getMajorCode } = require("../validateMajor");
 
 const ALLOWED_REPORT_REASONS = [
   "Spam or misleading",
@@ -184,6 +185,25 @@ async function createPost(req, res) {
     }
 
     const courseId = courseLookup.rows[0].course_id;
+
+    // Restrict graduate-level posting outside the student's major.
+    if (Number(parsed.courseNumber) > 5999) {
+
+        const userLookup = await db.query(
+            "SELECT major FROM users WHERE user_id = $1",
+            [userId]
+        );
+
+        const major = userLookup.rows[0]?.major;
+
+        const majorCode = await getMajorCode(major);
+
+        if (majorCode !== parsed.subject) {
+            return res.status(403).json({
+                error: "You cannot post in graduate-level courses outside your major."
+            });
+        }
+    }
 
     // New posts are visible and start at content version 1.
     const insertQuery = `

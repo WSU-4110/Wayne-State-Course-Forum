@@ -57,6 +57,19 @@ if (courseCode === "") {
                 document.getElementById("course-name").textContent =
                     course.course_name;
 
+                // Link directly to the course in the WSU Bulletin.
+                const match = courseCode.match(/^([A-Z]+)\s*(\d+)$/);
+
+                if (match) {
+                    const subject = match[1].toLowerCase();
+
+                    const courseText =
+                        `${match[1]} ${match[2]} ${course.course_name}`;
+
+                    document.getElementById("course-catalog-link").href =
+                        `https://bulletins.wayne.edu/courses/${subject}/#:~:text=${encodeURIComponent(courseText).replace(/-/g, "%2D")}`;
+                }
+
             } else {
                 document.getElementById("course-name").textContent =
                     "Course detail not found";

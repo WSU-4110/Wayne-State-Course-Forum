@@ -14,6 +14,32 @@ function validId(id) {
         Number(id) <= 2147483647;
 }
 
+/*-------------------- WEBSITE STATISTICS --------------------*/
+//gets all stats!
+router.get('/stats', async (req, res) => {
+    try {
+        const result = await db.query(`
+            SELECT
+                (SELECT COUNT(*) FROM users)::int AS total_users,
+                (SELECT COUNT(*) FROM courses)::int AS total_courses,
+                (SELECT COUNT(*) FROM posts)::int AS total_posts,
+                (SELECT COUNT(*) FROM comments)::int AS total_comments,
+                (SELECT COUNT(*) FROM users
+                    WHERE email_verified = TRUE)::int AS verified_users,
+                (SELECT COUNT(*) FROM users
+                    WHERE email_verified = FALSE)::int AS unverified_users
+        `);
+
+        return res.status(200).json(result.rows[0]);
+
+    } catch (error) {
+        console.error("Error retrieving statistics:", error);
+
+        return res.status(500).json({
+            message: "Unable to retrieve statistics."
+        });
+    }
+});
 
 /*-------------------- GET ALL REPORTS --------------------*/
 

@@ -1026,24 +1026,19 @@ footer {
 }
 
 /* The two Course Catalog links */
-.catalog-links {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .catalog-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background-color: #f1f7f5;
-  border: 1px solid #d5e5e0;
-  border-radius: 6px;
-  padding: 14px 16px;
-  text-decoration: none;
-  color: #222222;
-  font-weight: bold;
-  font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background-color: #f1f7f5;
+    border: 1px solid #d5e5e0;
+    border-radius: 6px;
+    padding: 24px 20px;
+    min-height: 60px;
+    text-decoration: none;
+    color: #222222;
+    font-weight: bold;
+    font-size: 17px;
 }
 
 /* New: the link reacts when you point at it */
@@ -1059,8 +1054,8 @@ footer {
 }
 
 .catalog-icon {
-  font-size: 18px;
-  color: var(--green);
+    font-size: 28px;
+    color: var(--green);
 }
 
 .catalog-arrow {

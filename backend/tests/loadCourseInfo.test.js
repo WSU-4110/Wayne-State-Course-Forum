@@ -15,6 +15,7 @@ describe("loadCourseInfo()", () => {
 
         document.body.innerHTML = `
             <div id="course-name"></div>
+            <a id="course-catalog-link"></a>
         `;
 
         global.fetch = jest.fn();
