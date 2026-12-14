@@ -893,6 +893,104 @@ if (courseCode === "") {
         });
     }
 
+    /*-------------------- COURSE RATING --------------------*/
+
+    async function loadCourseRating() {
+        try {
+            const res = await fetch(
+                `${API_BASE}/courses/${encodeURIComponent(courseCode)}/rating`,
+                { credentials: "include" }
+            );
+
+            if (!res.ok) {
+                throw new Error("Failed to load ratings");
+            }
+
+            const data = await res.json();
+
+            document.getElementById("average-rating").textContent =
+                data.rating_count === 0
+                    ? "No ratings yet"
+                    : `${data.average_rating.toFixed(1)} / 5 (${data.rating_count} ratings)`;
+
+            document.getElementById("rating-controls").hidden =
+                !currentUserId;
+
+            document.getElementById("user-rating").textContent =
+                data.user_rating
+                    ? `Your rating: ${data.user_rating} / 5`
+                    : "You have not rated this course";
+
+            document.querySelectorAll("#rating-stars button")
+                .forEach(button => {
+                    const value = Number(button.dataset.rating);
+
+                    button.classList.toggle(
+                        "selected",
+                        value <= (data.user_rating || 0)
+                    );
+
+                    button.setAttribute(
+                        "aria-pressed",
+                        value === data.user_rating
+                    );
+                });
+
+        } catch (error) {
+            console.error("Failed to load course ratings:", error);
+
+            document.getElementById("average-rating").textContent =
+                "Unable to load ratings";
+        }
+    }
+
+/*-------------------- RATING SUBMISSION --------------------*/
+
+document.getElementById("rating-stars")
+    .addEventListener("click", async (e) => {
+
+        const button = e.target.closest("button[data-rating]");
+
+        if (!button || !currentUserId) return;
+
+        const rating = Number(button.dataset.rating);
+        const message = document.getElementById("rating-message");
+        const buttons = document.querySelectorAll("#rating-stars button");
+
+        buttons.forEach(btn => btn.disabled = true);
+
+        try {
+            const res = await fetch(
+                `${API_BASE}/courses/${encodeURIComponent(courseCode)}/rating`,
+                {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ rating })
+                }
+            );
+
+            if (res.ok) {
+                message.textContent = "Rating saved!";
+                await loadCourseRating();
+            } else {
+                const data = await res.json();
+
+                message.textContent =
+                    data.error || "Unable to save rating";
+            }
+
+        } catch (error) {
+            console.error("Rating submission failed:", error);
+            message.textContent = "Unable to save rating";
+
+        } finally {
+            buttons.forEach(btn => btn.disabled = false);
+        }
+    });
+
 
     /*-------------------- INITIALIZE PAGE --------------------*/
 
@@ -909,6 +1007,8 @@ if (courseCode === "") {
         loadPosts();
 
         loadCourseInfo();
+
+        loadCourseRating();
     }
 
     init();

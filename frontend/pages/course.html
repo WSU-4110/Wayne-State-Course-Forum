@@ -57,6 +57,31 @@
           <p id="course-name">Loading course info...</p>
         </div>
 
+        <!-- Course Rating Section -->
+        <div id="course-rating">
+
+            <h3>Average Course Rating</h3>
+
+            <p id="average-rating">Loading ratings...</p>
+
+            <div id="rating-controls" hidden>
+                <p>Rate this course:</p>
+
+                <div id="rating-stars">
+                    <button type="button" data-rating="1" aria-label="1 star">★</button>
+                    <button type="button" data-rating="2" aria-label="2 stars">★</button>
+                    <button type="button" data-rating="3" aria-label="3 stars">★</button>
+                    <button type="button" data-rating="4" aria-label="4 stars">★</button>
+                    <button type="button" data-rating="5" aria-label="5 stars">★</button>
+                </div>
+
+                <p id="user-rating"></p>
+            </div>
+
+            <p id="rating-message" role="status"></p>
+
+        </div>
+
         <div class="catalog-links">
           <a id="course-catalog-link"
             href="https://bulletins.wayne.edu/courses/"
