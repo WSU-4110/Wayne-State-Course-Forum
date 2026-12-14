@@ -88,6 +88,43 @@ async function verifyAdmin() {
 }
 
 
+/*-------------------- WEBSITE STATISTICS --------------------*/
+
+async function loadStatistics() {
+    try {
+        const res = await fetch(`${API_BASE}/admin/stats`, {
+            credentials: "include"
+        });
+
+        if (!res.ok) {
+            throw new Error("Unable to retrieve statistics.");
+        }
+
+        const stats = await res.json();
+
+        document.getElementById("total-users").textContent =
+            stats.total_users;
+
+        document.getElementById("total-courses").textContent =
+            stats.total_courses;
+
+        document.getElementById("total-posts").textContent =
+            stats.total_posts;
+
+        document.getElementById("total-comments").textContent =
+            stats.total_comments;
+
+        document.getElementById("verified-users").textContent =
+            stats.verified_users;
+
+        document.getElementById("unverified-users").textContent =
+            stats.unverified_users;
+
+    } catch (error) {
+        console.error("Error loading statistics:", error);
+    }
+}
+
 /*-------------------- LOAD REPORTS --------------------*/
 
 async function loadReports() {
@@ -563,6 +600,7 @@ async function performAction(action, reportId, postId) {
             );
         }
 
+        await loadStatistics();
         const refreshed = await loadReports();
 
         if (refreshed) {
@@ -654,6 +692,7 @@ async function init() {
         setBusy(true);
 
         try {
+            await loadStatistics();
             await loadReports();
         } finally {
             setBusy(false);
